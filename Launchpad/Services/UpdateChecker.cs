@@ -18,10 +18,9 @@ internal static class UpdateChecker
     private const string RepoSlug = "Syenzzz/LaunchPad";
     private const string LatestReleaseApi = $"https://api.github.com/repos/{RepoSlug}/releases/latest";
     private const string ReleasesPageUrl = $"https://github.com/{RepoSlug}/releases/latest";
+    public static string CurrentVersion { get; } = ReadCurrentVersion();
     private static readonly HttpClient ApiClient = CreateApiClient();
     private static readonly HttpClient RedirectClient = CreateRedirectClient();
-
-    public static string CurrentVersion { get; } = ReadCurrentVersion();
 
     public static async Task<(ReleaseUpdateInfo? Update, string? Error)> CheckLatestAsync(CancellationToken cancellationToken = default)
     {
@@ -131,8 +130,8 @@ internal static class UpdateChecker
     private static HttpClient CreateApiClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd($"LaunchPad/{CurrentVersion}");
-        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        client.DefaultRequestHeaders.UserAgent.TryParseAdd($"LaunchPad/{CurrentVersion}");
+        client.DefaultRequestHeaders.Accept.TryParseAdd("application/vnd.github+json");
         return client;
     }
 
@@ -140,7 +139,7 @@ internal static class UpdateChecker
     {
         var handler = new HttpClientHandler { AllowAutoRedirect = false };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd($"LaunchPad/{CurrentVersion}");
+        client.DefaultRequestHeaders.UserAgent.TryParseAdd($"LaunchPad/{CurrentVersion}");
         return client;
     }
 
