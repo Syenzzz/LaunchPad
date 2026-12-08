@@ -19,7 +19,11 @@ internal sealed partial class ShellIconCache(string dataDirectory)
     private static readonly HttpClient FaviconClient = CreateHttpClient();
     private readonly string _cacheDirectory = Path.Combine(dataDirectory, "icons-144");
     private readonly ConcurrentDictionary<string, Lazy<Task<BitmapSource?>>> _loads = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, BitmapSource> _memoryCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _workers = new(4);
+
+    public BitmapSource? TryGetLoaded(string appId) =>
+        _memoryCache.TryGetValue(appId, out var image) ? image : null;
 
     public Task<BitmapSource?> GetAsync(LaunchableApp app) =>
         _loads.GetOrAdd(app.Id, _ => new Lazy<Task<BitmapSource?>>(() => LoadAsync(app))).Value;
@@ -50,6 +54,7 @@ internal sealed partial class ShellIconCache(string dataDirectory)
 
             if (TryLoadCachedPng(cachePath) is { } cached)
             {
+                _memoryCache[app.Id] = cached;
                 return cached;
             }
 
@@ -62,12 +67,18 @@ internal sealed partial class ShellIconCache(string dataDirectory)
                         : RenderWebBadge(app.Name, app.ParsingName)).ConfigureAwait(false);
                 if (webIcon is not null)
                 {
+                    _memoryCache[app.Id] = webIcon;
                     SavePngAtomically(cachePath, webIcon);
                 }
                 return webIcon;
             }
 
-            return await RunOnStaAsync(() => ExtractShellIcon(app, cachePath)).ConfigureAwait(false);
+            var shellIcon = await RunOnStaAsync(() => ExtractShellIcon(app, cachePath)).ConfigureAwait(false);
+            if (shellIcon is not null)
+            {
+                _memoryCache[app.Id] = shellIcon;
+            }
+            return shellIcon;
         }
         finally
         {

@@ -962,20 +962,18 @@ public partial class MainWindow
 
     private void ThemeMode_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string mode }) return;
+        if (sender is not Button { Tag: string mode } || _layout.ThemeMode == mode) return;
         _layout.ThemeMode = mode;
         SaveLayout();
         ApplyBackdrop();
-        RefreshGeneralSettings();
     }
 
     private void GridDensity_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string density }) return;
+        if (sender is not Button { Tag: string density } || _layout.GridDensity == density) return;
         _layout.GridDensity = density;
         SaveLayout();
-        UpdateGridSize();
-        RenderTiles(resetPage: true);
+        _homeTilesDirty = true;
         RefreshGeneralSettings();
         ShowNotice($"网格密度已切换为 {((Button)sender).Content}");
     }
@@ -1047,12 +1045,10 @@ public partial class MainWindow
             _layout = loaded;
             _appsById.Clear();
             foreach (var app in _layout.ManualApps) _appsById.TryAdd(app.Id, app);
+            _managedAppsDirty = true;
+            _homeTilesDirty = true;
             SaveLayout();
             ApplyBackdrop();
-            UpdateGridSize();
-            RenderTiles(resetPage: true);
-            RefreshManagedApps();
-            RefreshGeneralSettings();
             ShowNotice($"已导入备份，共 {_layout.ManualApps.Count} 个项目");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

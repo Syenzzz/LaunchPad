@@ -90,7 +90,7 @@
                     <Border x:Name="AppsSettingsCard" Grid.Column="2" CornerRadius="20" Background="{DynamicResource PanelSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Padding="24">
                         <Grid x:Name="AppsSettings"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                             <Grid Margin="0,0,0,20"><StackPanel><TextBlock Text="你的项目" FontSize="20" FontWeight="SemiBold"/><TextBlock x:Name="ManageCount" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,0"/></StackPanel><Button Style="{StaticResource PrimaryButton}" Content="＋ 添加" Click="AddApps_Click" HorizontalAlignment="Right" VerticalAlignment="Center"/></Grid>
-                            <ScrollViewer Grid.Row="1" Style="{StaticResource AppListScrollViewer}"><StackPanel x:Name="ManagedApps"/></ScrollViewer>
+                            <ScrollViewer x:Name="ManagedAppsScroller" Grid.Row="1" Style="{StaticResource AppListScrollViewer}" ScrollChanged="ManagedAppsScroller_ScrollChanged"><StackPanel x:Name="ManagedApps"/></ScrollViewer>
                         </Grid>
                     </Border>
                     <Border x:Name="HotkeySettings" Grid.Column="2" CornerRadius="20" Background="{DynamicResource PanelSurface}" Padding="30" Visibility="Collapsed"><StackPanel>

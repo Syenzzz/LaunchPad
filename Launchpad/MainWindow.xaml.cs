@@ -460,8 +460,16 @@ public partial class MainWindow : Window, IDisposable
         button.MouseEnter += (_, _) => FadeHover(true);
         button.MouseLeave += (_, _) => FadeHover(false);
         button.Click += Tile_Click;
-        button.ContextMenu = CreateAppMenu(tile);
-        button.ContextMenuOpening += (_, _) => _contextMenuOpen = true;
+        button.ContextMenu = new ContextMenu { Style = (Style)FindResource(typeof(ContextMenu)) };
+        button.ContextMenuOpening += (_, _) =>
+        {
+            _contextMenuOpen = true;
+            if (button.ContextMenu is { Items.Count: 0 })
+            {
+                button.ContextMenu = CreateAppMenu(tile);
+                button.ContextMenu.Closed += (_, _) => _contextMenuOpen = false;
+            }
+        };
         button.ContextMenuClosing += (_, _) => _contextMenuOpen = false;
         if (button.AllowDrop)
         {
@@ -533,6 +541,12 @@ public partial class MainWindow : Window, IDisposable
 
     private UIElement CreateAppIcon(LaunchableApp? app)
     {
+        var cached = app is not null ? _icons.TryGetLoaded(app.Id) : null;
+        if (cached is not null)
+        {
+            return new Image { Width = _iconSize, Height = _iconSize, Stretch = Stretch.Uniform, Source = cached, Tag = app!.Id };
+        }
+
         var image = new Image { Width = _iconSize, Height = _iconSize, Stretch = Stretch.Uniform, Tag = app?.Id, Visibility = Visibility.Collapsed };
         var layers = new Grid();
         layers.Children.Add(CreatePlaceholderIcon(10, _iconSize, _iconSize));
@@ -1230,6 +1244,9 @@ public partial class MainWindow : Window, IDisposable
                 UpdateOverlay.Visibility = Visibility.Collapsed;
                 ExternalDropOverlay.Visibility = Visibility.Collapsed;
                 SettingsPage.Visibility = Visibility.Collapsed;
+                ManagedApps.Children.Clear();
+                _managedAppsDirty = true;
+                _homeTilesDirty = false;
                 HomePage.Visibility = Visibility.Visible;
                 _openFolderId = null;
                 _searchText = "";

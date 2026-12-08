@@ -18,6 +18,9 @@ public partial class MainWindow
     private string _hotkeyBeforeCapture = "";
     private LayoutItem? _actionItem;
     private bool _removeAction;
+    private bool _managedAppsDirty = true;
+    private bool _homeTilesDirty;
+    private bool _isLoadingVisibleManagedIcons;
 
     private void ApplyBackdrop()
     {
@@ -35,10 +38,29 @@ public partial class MainWindow
                 _ => _isDark ? "跟随系统 · 深色" : "跟随系统 · 浅色",
             };
         }
-        RenderTiles();
         UpdatePinButtonStyle();
-        if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
-        if (_state.Page == LauncherPage.General) RefreshGeneralSettings();
+        if (_state.Page == LauncherPage.Home)
+        {
+            _homeTilesDirty = false;
+            _managedAppsDirty = true;
+            RenderTiles();
+        }
+        else
+        {
+            _homeTilesDirty = true;
+            _managedAppsDirty = true;
+            UpdateSettingsTabBrushes();
+            if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
+            else if (_state.Page == LauncherPage.General) RefreshGeneralSettings();
+        }
+    }
+
+    private void UpdateSettingsTabBrushes()
+    {
+        var selected = (Brush)FindResource("SelectedControl");
+        AppsTab.Background = _state.Page == LauncherPage.Apps ? selected : Brushes.Transparent;
+        HotkeyTab.Background = _state.Page == LauncherPage.Hotkey ? selected : Brushes.Transparent;
+        GeneralTab.Background = _state.Page == LauncherPage.General ? selected : Brushes.Transparent;
     }
 
     private void OpenSettings(LauncherPage page)
@@ -50,51 +72,166 @@ public partial class MainWindow
         _state.SetEditing(false);
         _state.HasOverlay = false;
         ActionOverlay.Visibility = AddUrlOverlay.Visibility = InstalledAppsOverlay.Visibility = BookmarksOverlay.Visibility = UpdateOverlay.Visibility = FolderOverlay.Visibility = Visibility.Collapsed;
-        SearchBox.Clear();
+        if (!string.IsNullOrEmpty(SearchBox.Text)) SearchBox.Clear();
         HomePage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         AppsSettingsCard.Visibility = page == LauncherPage.Apps ? Visibility.Visible : Visibility.Collapsed;
         HotkeySettings.Visibility = page == LauncherPage.Hotkey ? Visibility.Visible : Visibility.Collapsed;
         GeneralSettings.Visibility = page == LauncherPage.General ? Visibility.Visible : Visibility.Collapsed;
-        AppsTab.Background = page == LauncherPage.Apps ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
-        HotkeyTab.Background = page == LauncherPage.Hotkey ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
-        GeneralTab.Background = page == LauncherPage.General ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
-        _hotkeyDraft = string.IsNullOrEmpty(_layout.Hotkey) ? "Alt+Space" : _layout.Hotkey;
-        EnableHotkey.IsChecked = !string.IsNullOrEmpty(_layout.Hotkey);
-        HotkeyCapture.Content = _hotkeyDraft;
-        HotkeyError.Text = "";
-        RefreshManagedApps();
-        RefreshGeneralSettings();
-        UpdateGridSize();
+        UpdateSettingsTabBrushes();
+
+        if (page == LauncherPage.Hotkey)
+        {
+            _hotkeyDraft = string.IsNullOrEmpty(_layout.Hotkey) ? "Alt+Space" : _layout.Hotkey;
+            EnableHotkey.IsChecked = !string.IsNullOrEmpty(_layout.Hotkey);
+            HotkeyCapture.Content = _hotkeyDraft;
+            HotkeyError.Text = "";
+        }
+        else if (page == LauncherPage.Apps && _managedAppsDirty)
+        {
+            RefreshManagedApps();
+        }
+        else if (page == LauncherPage.General)
+        {
+            RefreshGeneralSettings();
+        }
     }
 
     private void RefreshManagedApps()
     {
+        _managedAppsDirty = false;
         ManagedApps.Children.Clear();
         ManageCount.Text = _layout.ManualApps.Count == 0 ? "尚未添加项目；点击右侧按钮开始。" : $"共 {_layout.ManualApps.Count} 个项目 · 在启动台中拖动整理";
+
+        var secondaryBrush = (Brush)FindResource("TextSecondary");
+        var dividerBrush = (Brush)FindResource("Divider");
+        var placeholderBrush = (Brush)FindResource("PlaceholderSurface");
+        var quietButtonStyle = (Style)FindResource("QuietButton");
+
         foreach (var app in _layout.ManualApps)
         {
-            var item = LayoutItem.ForApp(app.Id, app.Name);
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
+            var row = new Grid { Height = 54 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var icon = new Viewbox { Width = 32, Height = 32, Child = CreateAppIcon(app), HorizontalAlignment = HorizontalAlignment.Left };
-            row.Children.Add(icon);
-            var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 8, 8, 8) };
+
+            var cachedIcon = _icons.TryGetLoaded(app.Id);
+            var iconImage = new Image
+            {
+                Width = 32,
+                Height = 32,
+                Stretch = Stretch.Uniform,
+                Source = cachedIcon,
+                Tag = cachedIcon is null ? app : null,
+                VerticalAlignment = VerticalAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            var iconSlot = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(7),
+                Background = cachedIcon is null ? placeholderBrush : Brushes.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = iconImage,
+            };
+            row.Children.Add(iconSlot);
+
+            var label = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) };
             label.Children.Add(new TextBlock { Text = app.Name, FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis });
-            label.Children.Add(new TextBlock { Text = app.ParsingName, FontSize = 10, Foreground = (Brush)FindResource("TextSecondary"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0), ToolTip = app.ParsingName });
+            label.Children.Add(new TextBlock { Text = app.ParsingName, FontSize = 10, Foreground = secondaryBrush, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 3, 0, 0), ToolTip = app.ParsingName });
             Grid.SetColumn(label, 1);
             row.Children.Add(label);
-            var more = new Button { Content = "•••", Padding = new Thickness(12, 6, 12, 6), Style = (Style)FindResource("QuietButton"), VerticalAlignment = VerticalAlignment.Center, ToolTip = $"管理 {app.Name}" };
-            more.ContextMenu = CreateAppMenu(new TileView(item, app, []));
-            ConfigureMenuPlacement(more.ContextMenu, more);
-            more.ContextMenu.Opened += (_, _) => _contextMenuOpen = true;
-            more.ContextMenu.Closed += (_, _) => _contextMenuOpen = false;
-            more.Click += (_, _) => { more.ContextMenu.PlacementTarget = more; more.ContextMenu.IsOpen = true; };
+
+            var capturedApp = app;
+            var more = new Button
+            {
+                Content = "•••",
+                Padding = new Thickness(12, 6, 12, 6),
+                Style = quietButtonStyle,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = $"管理 {app.Name}",
+            };
+            more.Click += (_, _) =>
+            {
+                if (more.ContextMenu is null)
+                {
+                    var menu = CreateAppMenu(new TileView(LayoutItem.ForApp(capturedApp.Id, capturedApp.Name), capturedApp, []));
+                    ConfigureMenuPlacement(menu, more);
+                    menu.Opened += (_, _) => _contextMenuOpen = true;
+                    menu.Closed += (_, _) => _contextMenuOpen = false;
+                    more.ContextMenu = menu;
+                }
+                more.ContextMenu.PlacementTarget = more;
+                more.ContextMenu.IsOpen = true;
+            };
             Grid.SetColumn(more, 2);
             row.Children.Add(more);
-            ManagedApps.Children.Add(new Border { Child = row, BorderBrush = (Brush)FindResource("Divider"), BorderThickness = new Thickness(0, 0, 0, 1) });
+
+            ManagedApps.Children.Add(new Border
+            {
+                Child = row,
+                BorderBrush = dividerBrush,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Tag = iconSlot,
+            });
+        }
+
+        Dispatcher.BeginInvoke(LoadVisibleManagedIcons, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void ManagedAppsScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_state.Page == LauncherPage.Apps && ManagedApps.Children.Count > 0)
+        {
+            LoadVisibleManagedIcons();
+        }
+    }
+
+    private void LoadVisibleManagedIcons()
+    {
+        if (_isLoadingVisibleManagedIcons || _state.Page != LauncherPage.Apps || ManagedAppsScroller is null) return;
+        _isLoadingVisibleManagedIcons = true;
+        try
+        {
+            const double rowHeight = 55;
+            var viewportTop = ManagedAppsScroller.VerticalOffset;
+            var viewportHeight = ManagedAppsScroller.ViewportHeight > 0 ? ManagedAppsScroller.ViewportHeight : 480;
+            var start = Math.Max(0, (int)(viewportTop / rowHeight) - 2);
+            var end = Math.Min(ManagedApps.Children.Count - 1, (int)((viewportTop + viewportHeight) / rowHeight) + 3);
+
+            for (var i = start; i <= end; i++)
+            {
+                if (ManagedApps.Children[i] is Border { Tag: Border { Child: Image { Tag: LaunchableApp pendingApp } img } slot })
+                {
+                    img.Tag = pendingApp.Id;
+                    _ = LoadManagedRowIconAsync(pendingApp, img, slot);
+                }
+            }
+        }
+        finally
+        {
+            _isLoadingVisibleManagedIcons = false;
+        }
+    }
+
+    private async Task LoadManagedRowIconAsync(LaunchableApp app, Image image, Border slot)
+    {
+        try
+        {
+            var source = await _icons.GetAsync(app);
+            if (!_disposed && source is not null && string.Equals(image.Tag as string, app.Id, StringComparison.Ordinal))
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    image.Source = source;
+                    slot.Background = Brushes.Transparent;
+                }, System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or InvalidOperationException or FormatException)
+        {
         }
     }
 
@@ -266,10 +403,19 @@ public partial class MainWindow
         foreach (var app in _layout.ManualApps) _appsById.TryAdd(app.Id, app);
         if (_openFolderId is not null && FindFolder(_openFolderId) is null) _openFolderId = null;
         SaveLayout();
-        UpdateGridSize();
-        RenderTiles();
+        _managedAppsDirty = true;
+        if (_state.Page == LauncherPage.Home)
+        {
+            _homeTilesDirty = false;
+            UpdateGridSize();
+            RenderTiles();
+        }
+        else
+        {
+            _homeTilesDirty = true;
+            if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
+        }
         UpdatePinButtonStyle();
-        if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
     }
 
     private void BeginRename(LayoutItem item)
@@ -365,9 +511,15 @@ public partial class MainWindow
         CancelHotkeyCapture();
         _state.Page = LauncherPage.Home;
         SettingsPage.Visibility = Visibility.Collapsed;
+        ManagedApps.Children.Clear();
+        _managedAppsDirty = true;
         HomePage.Visibility = Visibility.Visible;
         UpdateGridSize();
-        RenderTiles();
+        if (_homeTilesDirty || TilesGrid.Children.Count == 0)
+        {
+            _homeTilesDirty = false;
+            RenderTiles();
+        }
         SearchBox.Focus();
     }
 
