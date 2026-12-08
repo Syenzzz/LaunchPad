@@ -21,6 +21,7 @@ public partial class MainWindow
     private bool _managedAppsDirty = true;
     private bool _homeTilesDirty;
     private bool _isLoadingVisibleManagedIcons;
+    private long _managedAppsRenderToken;
 
     private void ApplyBackdrop()
     {
@@ -100,15 +101,20 @@ public partial class MainWindow
     private void RefreshManagedApps()
     {
         _managedAppsDirty = false;
+        var token = ++_managedAppsRenderToken;
         ManagedApps.Children.Clear();
+        ManagedAppsScroller?.ScrollToTop();
         ManageCount.Text = _layout.ManualApps.Count == 0 ? "尚未添加项目；点击右侧按钮开始。" : $"共 {_layout.ManualApps.Count} 个项目 · 在启动台中拖动整理";
+
+        var apps = _layout.ManualApps.ToArray();
+        if (apps.Length == 0) return;
 
         var secondaryBrush = (Brush)FindResource("TextSecondary");
         var dividerBrush = (Brush)FindResource("Divider");
         var placeholderBrush = (Brush)FindResource("PlaceholderSurface");
         var quietButtonStyle = (Style)FindResource("QuietButton");
 
-        foreach (var app in _layout.ManualApps)
+        Border CreateRow(LaunchableApp app)
         {
             var row = new Grid { Height = 54 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
@@ -144,7 +150,6 @@ public partial class MainWindow
             Grid.SetColumn(label, 1);
             row.Children.Add(label);
 
-            var capturedApp = app;
             var more = new Button
             {
                 Content = "•••",
@@ -157,7 +162,7 @@ public partial class MainWindow
             {
                 if (more.ContextMenu is null)
                 {
-                    var menu = CreateAppMenu(new TileView(LayoutItem.ForApp(capturedApp.Id, capturedApp.Name), capturedApp, []));
+                    var menu = CreateAppMenu(new TileView(LayoutItem.ForApp(app.Id, app.Name), app, []));
                     ConfigureMenuPlacement(menu, more);
                     menu.Opened += (_, _) => _contextMenuOpen = true;
                     menu.Closed += (_, _) => _contextMenuOpen = false;
@@ -169,16 +174,46 @@ public partial class MainWindow
             Grid.SetColumn(more, 2);
             row.Children.Add(more);
 
-            ManagedApps.Children.Add(new Border
+            return new Border
             {
                 Child = row,
                 BorderBrush = dividerBrush,
                 BorderThickness = new Thickness(0, 0, 0, 1),
                 Tag = iconSlot,
-            });
+            };
+        }
+
+        // Render first viewport synchronously for instant opening (<5ms)
+        const int firstBatch = 14;
+        var initialEnd = Math.Min(firstBatch, apps.Length);
+        for (var i = 0; i < initialEnd; i++)
+        {
+            ManagedApps.Children.Add(CreateRow(apps[i]));
         }
 
         Dispatcher.BeginInvoke(LoadVisibleManagedIcons, System.Windows.Threading.DispatcherPriority.Background);
+
+        if (initialEnd >= apps.Length) return;
+
+        // Append remaining items incrementally without blocking UI input
+        var cursor = initialEnd;
+        void AppendNextChunk()
+        {
+            if (_disposed || token != _managedAppsRenderToken || _state.Page != LauncherPage.Apps) return;
+            const int chunkSize = 16;
+            var limit = Math.Min(cursor + chunkSize, apps.Length);
+            for (; cursor < limit; cursor++)
+            {
+                ManagedApps.Children.Add(CreateRow(apps[cursor]));
+            }
+
+            if (cursor < apps.Length)
+            {
+                Dispatcher.BeginInvoke(AppendNextChunk, System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
+
+        Dispatcher.BeginInvoke(AppendNextChunk, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private void ManagedAppsScroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -511,6 +546,7 @@ public partial class MainWindow
         CancelHotkeyCapture();
         _state.Page = LauncherPage.Home;
         SettingsPage.Visibility = Visibility.Collapsed;
+        _managedAppsRenderToken++;
         ManagedApps.Children.Clear();
         _managedAppsDirty = true;
         HomePage.Visibility = Visibility.Visible;
