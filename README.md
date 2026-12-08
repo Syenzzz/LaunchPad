@@ -1,65 +1,147 @@
-# Launchpad
+<div align="center">
 
-面向 Windows 11 的悬浮式应用启动台。按 `Alt+空格` 打开，也可以单击系统托盘图标；窗口显示在鼠标所在屏幕，点击其他应用或空白区域即可收起。
+<img src="browser-extension/icons/icon128.png" width="88" height="88" alt="LaunchPad Logo" />
 
-![LaunchPad 主界面](docs/preview/hero.png)
+# LaunchPad
 
-## 预览
+**面向 Windows 11 的轻量悬浮式应用与网页启动台**
 
-| | |
-|:---:|:---:|
-| ![主界面](docs/preview/home.png) | ![即时搜索](docs/preview/search.png) |
-| ![整理模式](docs/preview/edit.png) | ![项目管理](docs/preview/settings.png) |
+按下 `Alt + Space` 随时唤起，集成应用启动、网页收藏、拼音检索与 Edge / Chrome 同步。
 
-> 预览图取自启动台自身的界面渲染（WPF 视觉树），未包含 Windows 桌面模糊与壁纸合成，实际毛玻璃效果取决于系统主题与壁纸。
+[![Release](https://img.shields.io/badge/Release-v2.0-3478F6?style=flat-square)](https://github.com/Syenzzz/LaunchPad/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D4?style=flat-square)](#安装与使用)
+[![Runtime](https://img.shields.io/badge/.NET-10%20WPF-512BD4?style=flat-square)](#开发与构建)
+[![Extension](https://img.shields.io/badge/Extension-Edge%20%7C%20Chrome-2E9E6B?style=flat-square)](#浏览器同步插件edge--chrome)
 
-## 安装
+[功能亮点](#功能亮点) · [界面预览](#界面预览) · [安装与使用](#安装与使用) · [浏览器插件](#浏览器同步插件edge--chrome) · [快捷键速查](#交互与快捷键) · [开发与构建](#开发与构建)
 
-1. 从 [Releases](https://github.com/Ayzzz123/LaunchPad/releases/latest) 下载 `Launchpad-win-x64.zip`。
-2. 将压缩包解压到希望长期保留的位置，例如 `%LOCALAPPDATA%\Programs\LaunchPad`。
-3. 双击 `Launchpad.exe`。便携版包含运行时，无需另外安装 .NET；程序启动后会驻留在系统托盘，按 `Alt+空格` 打开。
+<br />
 
-可选：如需登录 Windows 后自动启动，按 `Win+R`，输入 `shell:startup` 并回车；将 `Launchpad.exe` 的快捷方式放入打开的启动文件夹。请先将程序解压到固定位置，再创建快捷方式。
+<img src="docs/preview/hero.png" width="860" alt="LaunchPad v2.0 主界面" />
 
-用户添加的应用和布局保存在 `%USERPROFILE%\.launchpad`，删除启动台中的项目不会卸载电脑上的应用。
+</div>
 
-默认跟随 Windows 深浅色主题，使用系统圆角和阴影；深色界面使用已在本机确认可透出背景的原生Accent Acrylic，表面叠加约9%的半透明黑色薄层；禁用默认Desktop Acrylic，不使用在本机产生黑底的BlurBehind模式。壁纸和后方窗口的变化由 Windows 合成器自动处理，程序不读取壁纸、不生成模糊图片，也不定时检测壁纸。关闭系统透明效果、高对比度或系统不支持时使用实色回退。窗口默认1080×720，居中显示在鼠标所在屏幕的可用区域；图标读取当前桌面大小（本机48像素）。
+---
 
-启动台不会后台自动增加项目。通过右上角“＋”或设置中的“项目管理”手动添加、重命名和移除：选择“添加应用或文件”可多选任意文件，选择“添加磁盘文件夹”可多选目录。应用正常启动，文件使用系统默认程序打开，磁盘文件夹由资源管理器打开；没有关联程序时保留启动台并提示打开失败。快捷方式保留参数、工作目录和图标来源，支持指向文件和目录。配置统一保存在 `%USERPROFILE%\.launchpad`，避免启动来源引起AppData虚拟化、读取两份不同的配置。兼容原有版本2数据，首次使用新目录时从旧的 `%LocalAppData%\Launchpad` 主配置或有效备份迁移，保留旧文件；新目录一旦存在配置或备份便不会被旧目录覆盖。配置继续使用原子替换与有效备份。
+## 功能亮点
 
-点击“整理”或长按图标可调整顺序，点击空白处完成整理并保持当前页面。拖到另一图标中央停留500毫秒创建分组文件夹，拖到页面边缘停留约450毫秒翻页。边缘显示方向及等待进度，翻页后继续拖到目标位置松手；鼠标旁的预览会持续跟随，图标两侧和间隙显示插入位置。分组内的项目可拖到面板外移回主网格；分组与磁盘文件夹分别处理。搜索期间不能整理。Esc依次关闭弹层、文件夹、整理模式、搜索、设置及启动台。移除只删除启动台入口，不会删除原文件或文件夹。
+| 能力 | 说明 |
+| :--- | :--- |
+| **应用 / 网页双分区** | 顶部一键切换「应用」与「网页」分区；网页文件夹在主网格内**直接就地展开**，无需弹窗遮挡，两种分区均支持自由拖拽排序与建组。 |
+| **拼音与首字母秒搜** | 零外部依赖内置拼音索引，英文输入状态下直接敲首字母（`jsb` → 记事本、`zyglq` → 资源管理器）、全拼或英文词首缩写（`me` → Microsoft Edge）即可跨区检索。 |
+| **多源便捷导入** | 支持外部**直接拖拽**文件 / 文件夹 / 浏览器收藏夹链接入窗（内置拖拽防失焦收起与顶部**图钉固定**）；也支持手动添加文件、磁盘文件夹、网址、**已安装应用（含 Store / UWP）**及**本机 Edge / Chrome 收藏夹批量导入**（按文件夹自动建组）。 |
+| **Edge / Chrome 同步插件** | 随包内置 Manifest V3 扩展（`browser-extension`），支持工具栏一键导入当前网页、右键导入页面/链接，以及在插件「收藏夹」页签中勾选单个或整组文件夹同步到 LaunchPad。 |
+| **高清网页图标与苹方字体** | 自动多源择优抓取高清网站图标（`apple-touch-icon` / 高清 PNG），低分老站图标自动圆角卡片化防模糊；内置简体苹方字体（`.PingFang SC`），开箱即清晰。 |
+| **原生材质与个性定制** | 采用 Windows 11 原生 Accent Acrylic 毛玻璃、系统圆角与阴影，高对比度或关闭透明时自动回退实色；支持切换主题（跟随系统 / 深色 / 浅色）、网格密度（`6×3` / `7×4` / `8×5`）、开机自启、右键管理员运行与打开所在位置。 |
+| **配置备份与应用内更新** | 配置以原子替换 + 自动备份保存在 `%USERPROFILE%\.launchpad`，支持 JSON 备份导入导出；v2.0 起内置 GitHub Releases 自动版本检查与更新提示。 |
 
-鼠标滚轮可上下翻页；底部分页仅显示当前页短胶囊和其余页淡点，不带底座、不响应鼠标。首页显示LaunchPad标题，不显示项目总数，搜索时保留结果数量。搜索框支持点击放大镜或留白聚焦，边框保持中性灰色，左右方向键用于移动文字光标。输入时点击页面空白处先取消焦点并保留搜索内容，再点击空白处收起窗口。
+---
 
-“＋”按钮点击展开添加菜单，再次点击收起；鼠标离开时取消悬停高亮，不再计时关闭。键盘方向键选择仍显示高亮，点击菜单外或按Esc可关闭菜单。
+## 界面预览
 
-## 开发与测试
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/preview/home.png" alt="应用与网页双分区主界面" /><br />
+      <sub><b>主界面 · 应用 / 网页双分区</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/preview/search.png" alt="即时搜索与拼音检索" /><br />
+      <sub><b>即时搜索 · 支持中文、拼音与首字母</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/preview/edit.png" alt="整理模式与拖拽分组" /><br />
+      <sub><b>整理模式 · 拖拽排序、分组与跨页</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/preview/settings.png" alt="设置与项目管理" /><br />
+      <sub><b>窗口内设置 · 项目管理、快捷键与常规外观</b></sub>
+    </td>
+  </tr>
+</table>
 
-安装 .NET 10 SDK 后运行核心逻辑检查：
+> 预览图由运行中的 WPF 视觉树直接渲染（未叠加 DWM 桌面壁纸模糊），实际使用时会自动透出 Windows 11 桌面与后方窗口的实时毛玻璃效果。
+
+---
+
+## 安装与使用
+
+### 1. 下载运行（免安装便携版）
+
+1. 前往 [Releases](https://github.com/Syenzzz/LaunchPad/releases/latest) 下载 `Launchpad-win-x64.zip`。
+2. 解压至长期保留的目录（例如 `%LOCALAPPDATA%\Programs\LaunchPad`）。
+3. 双击运行 `Launchpad.exe`（已自包含 .NET 10 运行时、苹方字体与浏览器插件，无需额外安装运行环境）。
+4. 程序将驻留在系统托盘，按 **`Alt + Space`** 或单击托盘图标即可唤起。
+
+### 2. 开机自启与更新
+
+- **开机自启**：打开右上角「设置 → 常规与外观」，勾选 **「登录 Windows 时自动启动」** 即可。
+- **配置安全**：你的项目列表与布局统一保存在 `%USERPROFILE%\.launchpad`（兼容迁移旧版 `%LocalAppData%\Launchpad`），从启动台移除入口**不会**卸载软件或删除原文件。
+- **版本更新**：v2.0 起启动台会自动检查 GitHub 最新版本并在界面内提醒，也可在「设置 → 常规与外观」手动点击「检查更新」。覆盖解压新版压缩包即可完整保留原有配置。
+
+---
+
+## 浏览器同步插件（Edge / Chrome）
+
+同一套 Manifest V3 插件同时支持 **Microsoft Edge** 与 **Google Chrome**，位于解压目录中的 `browser-extension` 文件夹（可在 LaunchPad「设置 → 常规与外观 → 浏览器插件目录」一键打开）。
+
+| 浏览器 | 加载步骤 |
+| :--- | :--- |
+| **Microsoft Edge** | 打开 `edge://extensions` → 开启左侧 **开发人员模式** → 点击 **加载解压缩的扩展** → 选择 `browser-extension` 目录 |
+| **Google Chrome** | 打开 `chrome://extensions` → 开启右上角 **开发者模式** → 点击 **加载已解压的扩展程序** → 选择 `browser-extension` 目录 |
+
+- **当前网页**：点击扩展图标可编辑名称一键导入，或在网页 / 链接上右键选择「导入到 LaunchPad」。
+- **收藏夹批量同步**：切换到扩展弹窗内的 **「收藏夹」** 页签，可按文件夹浏览并勾选单个或整组网址导入，支持勾选「按文件夹建分组」自动在 LaunchPad 网页区建同名文件夹。
+- 通信仅通过本机回环地址 `127.0.0.1:47891` 完成，不上传任何数据到外部服务器。
+
+---
+
+## 交互与快捷键
+
+| 操作 | 效果 |
+| :--- | :--- |
+| `Alt + Space`（可自定义） | 唤起或收起启动台（居中显示在鼠标所在屏幕） |
+| 鼠标滚轮 / `PageUp` / `PageDown` | 上下翻页 |
+| 方向键 + `Enter` | 键盘选择并启动项目 |
+| `Esc` | 依次关闭弹层 → 文件夹 → 整理模式 → 搜索 → 设置 → 启动台 |
+| 点击右上角 **图钉** 图标 | 固定窗口，切换桌面或浏览器连续拖入项目时不自动收起 |
+| 拖拽图标停留在另一图标中央 `500ms` | 合并创建分组文件夹 |
+| 拖拽图标停留在窗口左右边缘 `450ms` | 自动翻页并继续拖拽放置 |
+| 右键项目图标 | 重命名 / 以管理员身份运行 / 打开所在位置 / 移除入口 |
+
+---
+
+## 开发与构建
+
+环境要求：Windows 11 + [.NET 10 SDK](https://dotnet.microsoft.com/)。
+
+### 仓库结构
+
+```text
+LaunchPad/
+├─ Launchpad/                 # WPF + WinForms 主程序（界面、托盘、同步桥、更新检测、内置字体与图标）
+├─ Launchpad.Core/            # 平台无关核心库（拼音搜索、布局编辑、网格几何、版本比较、原子存储）
+├─ Launchpad.Core.Tests/      # 核心逻辑自动化测试
+├─ Launchpad.UiTests/         # 发布产物端到端 UI 与交互验证
+├─ Launchpad.Provision/       # 可选的一次性桌面应用初始化工具（需显式加 --apply）
+└─ browser-extension/         # Microsoft Edge / Chrome 同步扩展（Manifest V3）
+```
+
+### 常用命令
 
 ```powershell
+# 运行核心逻辑单元测试
 dotnet run --project .\Launchpad.Core.Tests\Launchpad.Core.Tests.csproj
-```
 
-构建桌面程序：
-
-```powershell
+# 构建桌面端（Release）
 dotnet build .\Launchpad\Launchpad.csproj --configuration Release
-```
 
-## Windows 便携版
+# 发布 Windows x64 自包含便携版到 dist\Launchpad-Redesign
+dotnet publish .\Launchpad\Launchpad.csproj --configuration Release --runtime win-x64 --self-contained true --output .\dist\Launchpad-Redesign
 
-运行 `publish.ps1` 发布 Windows x64 自包含程序。将 `dist\Launchpad-Redesign` 整个文件夹放到合适的位置，双击 `Launchpad.exe` 启动；无需单独安装 .NET 运行时。
-
-托盘图标消失时可重新启动程序；再次启动会唤起已运行的实例。
-
-## 界面验证
-
-`Launchpad.UiTests` 使用独立测试数据，加载指定发布目录中的程序集，检查页面、搜索、图标、原生材质属性、快捷键冲突及带参数快捷方式启动。生成的PNG是运行中的WPF视觉树渲染，不包含DWM桌面模糊，不能用作真实桌面毛玻璃效果的截图证据。
-
-```powershell
+# 运行发布产物的端到端 UI 验证
 dotnet build .\Launchpad.UiTests\Launchpad.UiTests.csproj -c Release
-.\Launchpad.UiTests\bin\Release\net10.0-windows\Launchpad.UiTests.exe .\dist\Launchpad-Redesign .\artifacts\ui-redesign
+.\Launchpad.UiTests\bin\Release\net10.0-windows\Launchpad.UiTests.exe .\dist\Launchpad-Redesign .\artifacts\ui-verify
 ```
-
-`Launchpad.Provision` 是显式执行的一次性桌面应用初始化工具，不会随启动台自动运行。它先输出预览JSON，只有加 `--apply` 才备份并替换应用列表，保留快捷键设置。

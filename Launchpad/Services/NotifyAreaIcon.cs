@@ -1,3 +1,4 @@
+using System.Drawing;
 using Forms = System.Windows.Forms;
 
 namespace Launchpad.Services;
@@ -5,6 +6,8 @@ namespace Launchpad.Services;
 internal sealed class NotifyAreaIcon : IDisposable
 {
     private readonly Forms.NotifyIcon _icon;
+    private readonly Icon? _customIcon;
+
     public NotifyAreaIcon(Action open, Action manageApps, Action settings, Action exit)
     {
         var menu = new Forms.ContextMenuStrip();
@@ -14,10 +17,11 @@ internal sealed class NotifyAreaIcon : IDisposable
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("退出 Launchpad", null, (_, _) => exit());
 
+        _customIcon = LoadTrayIcon();
         _icon = new Forms.NotifyIcon
         {
-            Text = "Launchpad",
-            Icon = System.Drawing.SystemIcons.Application,
+            Text = "LaunchPad",
+            Icon = _customIcon ?? SystemIcons.Application,
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -27,12 +31,28 @@ internal sealed class NotifyAreaIcon : IDisposable
         };
     }
 
-    public void ShowNotice(string message) => _icon.ShowBalloonTip(3500, "Launchpad", message, Forms.ToolTipIcon.Info);
+    public void ShowNotice(string message) => _icon.ShowBalloonTip(3500, "LaunchPad", message, Forms.ToolTipIcon.Info);
 
     public void Dispose()
     {
         _icon.Visible = false;
         _icon.Dispose();
         _icon.ContextMenuStrip?.Dispose();
+        _customIcon?.Dispose();
+    }
+
+    private static Icon? LoadTrayIcon()
+    {
+        try
+        {
+            using var stream = typeof(NotifyAreaIcon).Assembly.GetManifestResourceStream("Launchpad.Resources.Launchpad.ico");
+            if (stream is null) return null;
+            using var baseIcon = new Icon(stream);
+            return new Icon(baseIcon, Forms.SystemInformation.SmallIconSize);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 }

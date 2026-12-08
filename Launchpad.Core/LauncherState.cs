@@ -1,6 +1,6 @@
 namespace Launchpad.Core;
 
-public enum LauncherPage { Home, Apps, Hotkey }
+public enum LauncherPage { Home, Apps, Hotkey, General }
 public enum BackAction { Overlay, Folder, Editing, Search, Settings, Hide }
 
 public sealed class LauncherState

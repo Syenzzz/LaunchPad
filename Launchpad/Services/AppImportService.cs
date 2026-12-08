@@ -4,6 +4,40 @@ namespace Launchpad.Services;
 
 internal static class AppImportService
 {
+    public static bool IsWebUrl(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    public static LaunchableApp? CreateAppFromUrl(string rawUrl, string? displayName = null)
+    {
+        var trimmed = rawUrl.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            return null;
+        }
+
+        if (!trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return null;
+        }
+
+        var normalizedUrl = uri.AbsoluteUri;
+        var defaultTitle = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+            ? uri.Host[4..]
+            : uri.Host;
+        var title = string.IsNullOrWhiteSpace(displayName) ? defaultTitle : displayName.Trim();
+        var id = AppIdGenerator.CreateId("url", normalizedUrl.ToUpperInvariant());
+        return new LaunchableApp(id, title, normalizedUrl, "", "");
+    }
+
     public static LaunchableApp? CreateAppFromPath(string filePath)
     {
         if (!File.Exists(filePath) && !Directory.Exists(filePath))
@@ -19,7 +53,46 @@ internal static class AppImportService
                 ? shortcut with { IconSource = Path.GetFullPath(filePath) } : null;
         }
 
+        if (extension == ".url" && File.Exists(filePath))
+        {
+            return CreateAppFromInternetShortcut(filePath);
+        }
+
         return CreateFromFileOrDirectory(filePath);
+    }
+
+    private static LaunchableApp? CreateAppFromInternetShortcut(string urlFilePath)
+    {
+        string? targetUrl = null;
+        string? iconFile = null;
+        foreach (var rawLine in File.ReadLines(urlFilePath))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))
+            {
+                targetUrl = line[4..].Trim();
+            }
+            else if (line.StartsWith("IconFile=", StringComparison.OrdinalIgnoreCase))
+            {
+                iconFile = line[9..].Trim();
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(targetUrl))
+        {
+            return null;
+        }
+
+        var name = Path.GetFileNameWithoutExtension(urlFilePath);
+        var app = CreateAppFromUrl(targetUrl, name);
+        if (app is null)
+        {
+            return null;
+        }
+
+        return !string.IsNullOrWhiteSpace(iconFile) && File.Exists(iconFile)
+            ? app with { IconSource = Path.GetFullPath(iconFile) }
+            : app;
     }
 
     private static LaunchableApp CreateFromFileOrDirectory(string path)

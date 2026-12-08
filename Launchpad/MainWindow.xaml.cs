@@ -22,9 +22,11 @@ public partial class MainWindow : Window, IDisposable
     private const double DefaultWindowHeight = 720;
 
     private readonly LayoutStore _store;
+    private readonly string _dataDirectory;
     private readonly AppLauncher _launcher = new();
     private readonly ShellIconCache _icons;
     private GlobalHotkeyHost? _hotkey;
+    private LocalBrowserBridge? _browserBridge;
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private readonly DispatcherTimer _folderHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _edgeHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
@@ -42,6 +44,7 @@ public partial class MainWindow : Window, IDisposable
     private Action<string>? _trayNotification;
     private string? _pendingNotice;
     private string _searchText { get => _state.SearchText; set => _state.SearchText = value; }
+    private bool _showingWebSection;
     private int _page;
     private int _columns = MaxColumns;
     private int _rows = MaxRows;
@@ -53,11 +56,16 @@ public partial class MainWindow : Window, IDisposable
     private double _iconSize = 48;
     private bool _modalOperation;
     private bool _dragging;
+    private bool _externalDragging;
+    private bool _pinned;
+    private long _mouseReleasedAtTick;
     private bool _suppressClick;
     private bool _contextMenuOpen;
     private Button? _longPressButton;
     private readonly DispatcherTimer _longPressTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
-    private UniformGrid ActiveTilesGrid => _openFolderId is null ? TilesGrid : FolderTilesGrid;
+    private readonly DispatcherTimer _deactivateWatchTimer = new() { Interval = TimeSpan.FromMilliseconds(55) };
+    private bool IsInlineFolderOpen => _openFolderId is not null && _showingWebSection;
+    private UniformGrid ActiveTilesGrid => _openFolderId is null || IsInlineFolderOpen ? TilesGrid : FolderTilesGrid;
     private bool _disposed;
     private long _animationToken;
     private Point _mouseDown;
@@ -65,9 +73,14 @@ public partial class MainWindow : Window, IDisposable
     public MainWindow(LayoutStore store, string dataDirectory)
     {
         InitializeComponent();
-        _isDark = SystemTheme.Apply(this);
+        ApplyWindowIcon();
+        FontService.Apply(this);
         _store = store;
+        _dataDirectory = dataDirectory;
         _layout = _store.Load();
+        _layout.ThemeMode = string.IsNullOrWhiteSpace(_layout.ThemeMode) ? "System" : _layout.ThemeMode;
+        _layout.GridDensity = string.IsNullOrWhiteSpace(_layout.GridDensity) ? "Default" : _layout.GridDensity;
+        _isDark = SystemTheme.Apply(this, _layout.ThemeMode);
 
         // 升级旧版本布局
         var upgradedLayout = _layout.Version < 2;
@@ -153,6 +166,35 @@ public partial class MainWindow : Window, IDisposable
                 UpdateEditControls();
             }
         };
+        _deactivateWatchTimer.Tick += (_, _) =>
+        {
+            if (!IsVisible || IsActive || _pinned || _modalOperation || _dragging || _contextMenuOpen)
+            {
+                _deactivateWatchTimer.Stop();
+                _mouseReleasedAtTick = 0;
+                return;
+            }
+
+            if (_externalDragging || IsLeftMouseButtonDown())
+            {
+                _mouseReleasedAtTick = 0;
+                return;
+            }
+
+            var now = Environment.TickCount64;
+            if (_mouseReleasedAtTick == 0)
+            {
+                _mouseReleasedAtTick = now;
+                return;
+            }
+
+            if (now - _mouseReleasedAtTick >= 90)
+            {
+                _deactivateWatchTimer.Stop();
+                _mouseReleasedAtTick = 0;
+                HideLauncher();
+            }
+        };
         Root.PreviewMouseLeftButtonUp += (_, _) =>
         {
             _longPressTimer.Stop();
@@ -183,6 +225,8 @@ public partial class MainWindow : Window, IDisposable
 
         _windowSource = HwndSource.FromHwnd(handle);
         _windowSource?.AddHook(WindowSourceHook);
+        StartBrowserBridge();
+        StartBackgroundUpdateCheck();
     }
 
     public void SetTrayNotification(Action<string> showNotification)
@@ -260,6 +304,9 @@ public partial class MainWindow : Window, IDisposable
         }
 
         _disposed = true;
+        StopBackgroundUpdateCheck();
+        _browserBridge?.Dispose();
+        _browserBridge = null;
         _hotkey?.Dispose();
         _windowSource?.RemoveHook(WindowSourceHook);
         _windowSource = null;
@@ -268,6 +315,7 @@ public partial class MainWindow : Window, IDisposable
         _edgeHoverTimer.Stop();
         _folderTitleSaveTimer.Stop();
         _longPressTimer.Stop();
+        _deactivateWatchTimer.Stop();
     }
 
     private void ToggleLauncher()
@@ -322,7 +370,7 @@ public partial class MainWindow : Window, IDisposable
             ? AppSearch.Filter(LayoutEditor.AppIds(_layout).Distinct(StringComparer.Ordinal)
                 .Where(_appsById.ContainsKey).Select(id => _appsById[id]), _searchText)
                 .Select(app => LayoutItem.ForApp(app.Id, app.Name)).ToList()
-            : _openFolderId is null ? _layout.Items : FindFolder(_openFolderId)!.Children;
+            : _openFolderId is null ? GetSectionRootItems() : FindFolder(_openFolderId)!.Children;
         var capacity = _columns * _rows;
         var pageCount = Math.Max(1, (int)Math.Ceiling(entries.Count / (double)capacity));
         _page = Math.Clamp(_page, 0, pageCount - 1);
@@ -333,25 +381,38 @@ public partial class MainWindow : Window, IDisposable
         grid.Columns = _columns;
         grid.Children.Clear();
         for (var i = 0; i < _visibleTiles.Count; i++) grid.Children.Add(CreateTileButton(_visibleTiles[i], i));
-        if (_openFolderId is not null)
+        if (_openFolderId is not null && !IsInlineFolderOpen)
         {
-            var rootMetrics = LauncherGeometry.Grid(Math.Max(132, GridArea.ActualWidth), Math.Max(124, GridArea.ActualHeight));
+            var rootMetrics = LauncherGeometry.Grid(Math.Max(132, GridArea.ActualWidth), Math.Max(124, GridArea.ActualHeight), _layout.GridDensity);
             TilesGrid.Columns = rootMetrics.Columns;
             TilesGrid.Rows = rootMetrics.Rows;
             TilesGrid.Children.Clear();
-            foreach (var item in _layout.Items.Skip(_rootPage * rootMetrics.Columns * rootMetrics.Rows).Take(rootMetrics.Columns * rootMetrics.Rows))
+            foreach (var item in GetSectionRootItems().Skip(_rootPage * rootMetrics.Columns * rootMetrics.Rows).Take(rootMetrics.Columns * rootMetrics.Rows))
                 TilesGrid.Children.Add(new Button { Content = CreateTileContent(CreateTileView(item)), Style = (Style)FindResource("TileButtonStyle"), IsHitTestVisible = false });
         }
-        FolderOverlay.Visibility = _openFolderId is null ? Visibility.Collapsed : Visibility.Visible;
-        var needsApps = _layout.ManualApps.Count == 0 && !isSearching;
-        EmptyState.Text = needsApps ? "把常用的项目放在这里" : "没有找到项目";
-        EmptyHint.Text = needsApps ? "添加应用、文件或磁盘文件夹，集中管理常用入口。" : "换个名称试试，或清空搜索查看全部项目。";
-        EmptyManageButton.Visibility = needsApps ? Visibility.Visible : Visibility.Collapsed;
+        FolderOverlay.Visibility = _openFolderId is not null && !IsInlineFolderOpen ? Visibility.Visible : Visibility.Collapsed;
+        InlineFolderBar.Visibility = IsInlineFolderOpen && !isSearching ? Visibility.Visible : Visibility.Collapsed;
+        var needsItems = !isSearching && entries.Count == 0;
+        if (_showingWebSection && needsItems)
+        {
+            EmptyState.Text = "还没有添加网页";
+            EmptyHint.Text = "可通过右上角“＋”添加网址，或使用 Edge / Chrome 插件一键导入。";
+            EmptyManageButton.Content = "添加第一个网址";
+        }
+        else
+        {
+            EmptyState.Text = needsItems ? "把常用的项目放在这里" : "没有找到项目";
+            EmptyHint.Text = needsItems ? "添加应用、文件、文件夹或网址，也可直接拖入。" : "换个名称或拼音试试，或清空搜索查看全部项目。";
+            EmptyManageButton.Content = "添加第一个项目";
+        }
+        EmptyManageButton.Visibility = needsItems ? Visibility.Visible : Visibility.Collapsed;
         EmptyStatePanel.Visibility = entries.Count == 0 && _openFolderId is null ? Visibility.Visible : Visibility.Collapsed;
         TilesGrid.Visibility = entries.Count > 0 || _openFolderId is not null ? Visibility.Visible : Visibility.Collapsed;
+        HomeSectionTabs.Visibility = isSearching || IsInlineFolderOpen ? Visibility.Collapsed : Visibility.Visible;
+        UpdateSectionTabStyles();
         SectionTitle.Text = isSearching ? $"搜索结果 · {entries.Count}" : "";
         SectionTitle.Visibility = isSearching ? Visibility.Visible : Visibility.Collapsed;
-        SectionHint.Text = _state.IsEditing ? "拖动调整顺序 · 停留在图标中央创建文件夹" : "";
+        SectionHint.Text = _state.IsEditing ? (IsInlineFolderOpen ? "拖动调整顺序 · 拖到“← 网页”移出文件夹" : "拖动调整顺序 · 停留在图标中央创建文件夹") : "";
         ClearSearchButton.Visibility = string.IsNullOrEmpty(_searchText) ? Visibility.Collapsed : Visibility.Visible;
         UpdateEditControls();
         RenderPageDots(pageCount);
@@ -360,7 +421,7 @@ public partial class MainWindow : Window, IDisposable
     private void UpdateEditControls()
     {
         EditButton.Content = FolderEditButton.Content = _state.IsEditing ? "完成" : "整理";
-        EditButton.IsEnabled = !_state.IsSearching && _layout.ManualApps.Count > 0;
+        EditButton.IsEnabled = !_state.IsSearching && (_openFolderId is not null || GetSectionRootItems().Count > 0);
         SearchBox.IsReadOnly = _state.IsEditing;
     }
 
@@ -518,7 +579,7 @@ public partial class MainWindow : Window, IDisposable
 
     private void RenderPageDots(int pageCount)
     {
-        var dots = _openFolderId is null ? PageDots : FolderPageDots;
+        var dots = _openFolderId is null || IsInlineFolderOpen ? PageDots : FolderPageDots;
         dots.Children.Clear();
         dots.Visibility = pageCount < 2 ? Visibility.Collapsed : Visibility.Visible;
         if (pageCount < 2)
@@ -561,11 +622,15 @@ public partial class MainWindow : Window, IDisposable
             _selectedIndex = -1;
             _updatingFolderName = true;
             FolderNameInput.Text = tile.Item.Title;
+            InlineFolderNameInput.Text = tile.Item.Title;
             _updatingFolderName = false;
             UpdateGridSize();
             RenderTiles();
-            FolderNameInput.Focus();
-            FolderNameInput.SelectAll();
+            if (!IsInlineFolderOpen)
+            {
+                FolderNameInput.Focus();
+                FolderNameInput.SelectAll();
+            }
             return;
         }
 
@@ -714,6 +779,28 @@ public partial class MainWindow : Window, IDisposable
 
     private void Root_DragOver(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            var canDropExternal = _state.Page == LauncherPage.Home && !_state.HasOverlay && _openFolderId is null;
+            _externalDragging = canDropExternal;
+            e.Effects = canDropExternal ? DragDropEffects.Copy : DragDropEffects.None;
+            ExternalDropText.Text = "松开鼠标添加到启动台";
+            ExternalDropOverlay.Visibility = canDropExternal ? Visibility.Visible : Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Data.GetData(typeof(DragPayload)) is null && TryExtractDroppedUrl(e.Data, out _, out _))
+        {
+            var canDropUrl = _state.Page == LauncherPage.Home && !_state.HasOverlay && _openFolderId is null;
+            _externalDragging = canDropUrl;
+            e.Effects = canDropUrl ? DragDropEffects.Copy : DragDropEffects.None;
+            ExternalDropText.Text = "松开鼠标导入网址到启动台";
+            ExternalDropOverlay.Visibility = canDropUrl ? Visibility.Visible : Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+
         if (e.Data.GetData(typeof(DragPayload)) is not DragPayload || !string.IsNullOrEmpty(_searchText))
         {
             return;
@@ -729,11 +816,48 @@ public partial class MainWindow : Window, IDisposable
 
     private void Root_DragLeave(object sender, DragEventArgs e)
     {
-        ResetDragEdgeIfOutside(e.GetPosition(Root));
+        var point = e.GetPosition(Root);
+        if (point.X < 0 || point.Y < 0 || point.X > Root.ActualWidth || point.Y > Root.ActualHeight)
+        {
+            _externalDragging = false;
+            ExternalDropOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        ResetDragEdgeIfOutside(point);
     }
 
-    private void Root_Drop(object sender, DragEventArgs e)
+    private async void Root_Drop(object sender, DragEventArgs e)
     {
+        _externalDragging = false;
+        ExternalDropOverlay.Visibility = Visibility.Collapsed;
+        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        {
+            if (_state.Page == LauncherPage.Home && !_state.HasOverlay && _openFolderId is null
+                && e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+            {
+                e.Handled = true;
+                _deactivateWatchTimer.Stop();
+                Activate();
+                await ImportPathsAsync(files);
+            }
+            return;
+        }
+
+        if (e.Data.GetData(typeof(DragPayload)) is null && TryExtractDroppedUrl(e.Data, out var droppedUrl, out var droppedTitle))
+        {
+            if (_state.Page == LauncherPage.Home && !_state.HasOverlay && _openFolderId is null)
+            {
+                e.Handled = true;
+                _deactivateWatchTimer.Stop();
+                Activate();
+                var (_, message) = HandleBrowserImportUrl(droppedUrl, droppedTitle, null);
+                _showingWebSection = true;
+                RenderTiles(resetPage: true);
+                ShowNotice(message);
+            }
+            return;
+        }
+
         StopDragEdge();
         if (!_state.IsEditing || _state.IsSearching || e.Data.GetData(typeof(DragPayload)) is not DragPayload payload) return;
         var destination = GetGridDropTarget(e.GetPosition(ActiveTilesGrid));
@@ -805,6 +929,27 @@ public partial class MainWindow : Window, IDisposable
 
     private void FolderNameInput_TextChanged(object sender, TextChangedEventArgs e)
     {
+        UpdateOpenFolderTitle(FolderNameInput.Text);
+    }
+
+    private void InlineFolderNameInput_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateOpenFolderTitle(InlineFolderNameInput.Text);
+    }
+
+    private void InlineFolderNameInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _folderTitleSaveTimer.Stop();
+            SaveLayout();
+            Root.Focus();
+            e.Handled = true;
+        }
+    }
+
+    private void UpdateOpenFolderTitle(string rawText)
+    {
         if (_updatingFolderName || _openFolderId is null)
         {
             return;
@@ -816,7 +961,7 @@ public partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var title = FolderNameInput.Text.Trim();
+        var title = rawText.Trim();
         folder.Title = string.IsNullOrWhiteSpace(title) ? "文件夹" : title;
         _folderTitleSaveTimer.Stop();
         _folderTitleSaveTimer.Start();
@@ -843,10 +988,15 @@ public partial class MainWindow : Window, IDisposable
         if (e.Key == Key.Escape) { GoBack(); e.Handled = true; return; }
         if (_state.HasOverlay)
         {
-            if (e.Key == Key.Enter) { ConfirmAction_Click(this, new RoutedEventArgs()); e.Handled = true; }
+            if (e.Key == Key.Enter)
+            {
+                if (AddUrlOverlay.Visibility == Visibility.Visible) ConfirmAddUrl_Click(this, new RoutedEventArgs());
+                else if (ActionOverlay.Visibility == Visibility.Visible) ConfirmAction_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
             return;
         }
-        if (_state.Page != LauncherPage.Home || Keyboard.FocusedElement == FolderNameInput) return;
+        if (_state.Page != LauncherPage.Home || Keyboard.FocusedElement == FolderNameInput || Keyboard.FocusedElement == InlineFolderNameInput) return;
         switch (e.Key)
         {
             case Key.Down: MoveSelection(_columns); e.Handled = true; break;
@@ -861,11 +1011,39 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
+    private static bool IsLeftMouseButtonDown() => (NativeMethods.GetAsyncKeyState(0x01) & 0x8000) != 0;
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        _pinned = !_pinned;
+        UpdatePinButtonStyle();
+        ShowNotice(_pinned ? "已固定窗口：切换桌面或浏览器拖入时不会自动收起" : "已取消固定");
+    }
+
+    private void UpdatePinButtonStyle()
+    {
+        if (PinButton is null || PinIcon is null) return;
+        PinButton.Background = (Brush)FindResource(_pinned ? "SelectedControl" : "ControlSurface");
+        PinIcon.Fill = (Brush)FindResource(_pinned ? "Accent" : "TextSecondary");
+    }
+
     private void Window_Deactivated(object? sender, EventArgs e)
     {
         Dispatcher.BeginInvoke(() =>
         {
-            if (IsVisible && !IsActive && !_modalOperation && !_dragging && !_contextMenuOpen) HideLauncher();
+            if (!IsVisible || IsActive || _pinned || _modalOperation || _dragging || _externalDragging || _contextMenuOpen)
+            {
+                return;
+            }
+
+            if (IsLeftMouseButtonDown())
+            {
+                _mouseReleasedAtTick = 0;
+                _deactivateWatchTimer.Start();
+                return;
+            }
+
+            HideLauncher();
         });
     }
 
@@ -880,6 +1058,18 @@ public partial class MainWindow : Window, IDisposable
             if (_state.IsEditing)
             {
                 FinishEditing();
+                e.Handled = true;
+                return;
+            }
+            if (InlineFolderNameInput.IsKeyboardFocusWithin)
+            {
+                Root.Focus();
+                e.Handled = true;
+                return;
+            }
+            if (IsInlineFolderOpen)
+            {
+                FolderReturnButton_Click(sender, e);
                 e.Handled = true;
                 return;
             }
@@ -917,9 +1107,10 @@ public partial class MainWindow : Window, IDisposable
         FolderTilesGrid.Height = Math.Max(124, FolderPanel.Height - 150);
         var rootGridWidth = GridArea.ActualWidth > 0 ? GridArea.ActualWidth : width - 68;
         var rootDimensions = LauncherGeometry.Grid(rootGridWidth,
-            GridArea.ActualHeight > 0 ? GridArea.ActualHeight : height - 186);
+            GridArea.ActualHeight > 0 ? GridArea.ActualHeight : height - 186,
+            _layout.GridDensity);
         Brand.Width = rootGridWidth / rootDimensions.Columns;
-        var dimensions = _openFolderId is null
+        var dimensions = _openFolderId is null || IsInlineFolderOpen
             ? rootDimensions
             : (Math.Clamp((int)((FolderPanel.Width - 56) / 126), 1, 5),
                Math.Clamp((int)(FolderTilesGrid.Height / 120), 1, 3));
@@ -934,7 +1125,7 @@ public partial class MainWindow : Window, IDisposable
     {
         var itemCount = !string.IsNullOrWhiteSpace(_searchText)
             ? GetVisibleEntryCount()
-            : _openFolderId is null ? _layout.Items.Count : FindFolder(_openFolderId)?.Children.Count ?? 0;
+            : _openFolderId is null ? GetSectionRootItems().Count : FindFolder(_openFolderId)?.Children.Count ?? 0;
         var pageCount = Math.Max(1, (int)Math.Ceiling(itemCount / (double)(_columns * _rows)));
         var nextPage = Math.Clamp(page, 0, pageCount - 1);
         if (nextPage == _page)
@@ -975,7 +1166,7 @@ public partial class MainWindow : Window, IDisposable
                 .Where(_appsById.ContainsKey).Select(id => _appsById[id]), _searchText).Count;
         }
 
-        return _openFolderId is null ? _layout.Items.Count : FindFolder(_openFolderId)?.Children.Count ?? 0;
+        return _openFolderId is null ? GetSectionRootItems().Count : FindFolder(_openFolderId)?.Children.Count ?? 0;
     }
 
     private void LaunchSelected()
@@ -1006,6 +1197,10 @@ public partial class MainWindow : Window, IDisposable
         }
 
         var token = ++_animationToken;
+        _deactivateWatchTimer.Stop();
+        _externalDragging = false;
+        _pinned = false;
+        UpdatePinButtonStyle();
         var scale = ContentScale;
         scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(scale.ScaleX, 0.97, GetAnimationDuration(180))
         {
@@ -1029,6 +1224,11 @@ public partial class MainWindow : Window, IDisposable
                 _state.SetEditing(false);
                 _state.HasOverlay = false;
                 ActionOverlay.Visibility = Visibility.Collapsed;
+                AddUrlOverlay.Visibility = Visibility.Collapsed;
+                InstalledAppsOverlay.Visibility = Visibility.Collapsed;
+                BookmarksOverlay.Visibility = Visibility.Collapsed;
+                UpdateOverlay.Visibility = Visibility.Collapsed;
+                ExternalDropOverlay.Visibility = Visibility.Collapsed;
                 SettingsPage.Visibility = Visibility.Collapsed;
                 HomePage.Visibility = Visibility.Visible;
                 _openFolderId = null;
@@ -1115,6 +1315,24 @@ public partial class MainWindow : Window, IDisposable
 
     private static TimeSpan GetAnimationDuration(int milliseconds) =>
         SystemParameters.ClientAreaAnimation ? TimeSpan.FromMilliseconds(milliseconds) : TimeSpan.Zero;
+
+    private void ApplyWindowIcon()
+    {
+        try
+        {
+            using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("Launchpad.Resources.Launchpad.ico");
+            if (stream is null) return;
+            var frame = System.Windows.Media.Imaging.BitmapFrame.Create(
+                stream,
+                System.Windows.Media.Imaging.BitmapCreateOptions.None,
+                System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            frame.Freeze();
+            Icon = frame;
+        }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or InvalidOperationException)
+        {
+        }
+    }
 
     private ScaleTransform ContentScale => (ScaleTransform)AnimatedContent.RenderTransform;
 

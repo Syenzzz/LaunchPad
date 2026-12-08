@@ -108,7 +108,7 @@ public partial class MainWindow
         var grid = ActiveTilesGrid;
         if (grid.ActualWidth <= 0 || grid.ActualHeight <= 0 || point.X < 0 || point.Y < 0
             || point.X > grid.ActualWidth || point.Y > grid.ActualHeight) return null;
-        var entries = _openFolderId is null ? _layout.Items : FindFolder(_openFolderId)?.Children ?? [];
+        var entries = _openFolderId is null ? GetSectionRootItems() : FindFolder(_openFolderId)?.Children ?? [];
         if (entries.Count == 0) return null;
         var cellWidth = grid.ActualWidth / _columns;
         var column = Math.Min(_columns - 1, (int)(point.X / cellWidth));

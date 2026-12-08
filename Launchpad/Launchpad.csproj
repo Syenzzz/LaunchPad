@@ -10,7 +10,24 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>Launchpad</AssemblyName>
     <RootNamespace>Launchpad</RootNamespace>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>2.0.0</InformationalVersion>
+    <ApplicationIcon>Resources\Launchpad.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Launchpad.ico" LogicalName="Launchpad.Resources.Launchpad.ico" />
+    <Content Include="Resources\Fonts\*.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\browser-extension\**\*">
+      <Link>browser-extension\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Launchpad.Core\Launchpad.Core.csproj" />
   </ItemGroup>

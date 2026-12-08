@@ -12,5 +12,13 @@ public static class LauncherGeometry
     }
 
     public static (int Columns, int Rows) Grid(double width, double height) =>
-        (Math.Clamp((int)(width / 132), 1, 7), Math.Clamp((int)(height / 124), 1, 4));
+        Grid(width, height, "Default");
+
+    public static (int Columns, int Rows) Grid(double width, double height, string? density) =>
+        density switch
+        {
+            "Relaxed" => (Math.Clamp((int)(width / 154), 1, 6), Math.Clamp((int)(height / 156), 1, 3)),
+            "Compact" => (Math.Clamp((int)(width / 116), 1, 8), Math.Clamp((int)(height / 100), 1, 5)),
+            _ => (Math.Clamp((int)(width / 132), 1, 7), Math.Clamp((int)(height / 124), 1, 4)),
+        };
 }

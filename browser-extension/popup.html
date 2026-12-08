@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>导入到 LaunchPad</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="card">
+    <header class="header">
+      <div class="brand">
+        <img class="brand-icon" src="icons/icon48.png" alt="">
+        <span class="brand-name">LaunchPad</span>
+      </div>
+      <span id="statusBadge" class="badge checking">连接中</span>
+    </header>
+
+    <div class="tabs">
+      <button id="tabCurrent" class="tab active" type="button">当前网页</button>
+      <button id="tabBookmarks" class="tab" type="button">收藏夹</button>
+    </div>
+
+    <section id="currentPanel" class="panel">
+      <div class="site-row">
+        <img id="siteFavicon" class="favicon hidden" alt="">
+        <div id="siteFallback" class="favicon-fallback">W</div>
+        <div id="siteUrl" class="site-url" title=""></div>
+      </div>
+
+      <label class="field">
+        <span class="label">显示名称</span>
+        <input id="titleInput" type="text" maxlength="120" autocomplete="off">
+      </label>
+
+      <button id="importBtn" class="primary-btn" type="button" disabled>导入到 LaunchPad</button>
+    </section>
+
+    <section id="bookmarksPanel" class="panel hidden">
+      <input id="bookmarkSearch" class="search-input" type="text" placeholder="搜索收藏夹或文件夹名称" autocomplete="off">
+      <div id="bookmarkList" class="bookmark-list"></div>
+      <div class="bookmark-footer">
+        <label class="group-toggle">
+          <input id="groupByFolder" type="checkbox" checked>
+          <span>按文件夹建分组</span>
+        </label>
+        <button id="importBookmarksBtn" class="primary-btn compact" type="button" disabled>导入所选</button>
+      </div>
+    </section>
+
+    <p id="feedback" class="feedback hidden"></p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

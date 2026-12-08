@@ -21,6 +21,10 @@ var checks = new List<(string Name, Action Run)>
     ("launch contexts with different AppData views use the same user layout", TestUserStoreContexts),
     ("user storage migrates a valid legacy backup and retains a recovery copy", TestUserStoreMigrationBackup),
     ("an existing user backup is not replaced by a different legacy catalog", TestUserStoreExistingBackup),
+    ("search matches Chinese pinyin initials, full pinyin, and English word initials", TestPinyinSearch),
+    ("grid density presets adjust maximum columns and rows", TestGridDensityPresets),
+    ("theme mode and grid density persist in layout storage", TestAppearancePreferencesPersistence),
+    ("version compare detects newer GitHub release tags accurately", TestVersionCompare),
 };
 
 var failures = 0;
@@ -345,6 +349,57 @@ static LayoutDocument NewLayout(params string[] ids)
         layout.Items.Add(LayoutItem.ForApp(id, id));
     }
     return layout;
+}
+
+static void TestPinyinSearch()
+{
+    var apps = new[]
+    {
+        NewApp("notepad", "记事本"),
+        NewApp("explorer", "文件资源管理器"),
+        NewApp("wechat", "微信"),
+        NewApp("edge", "Microsoft Edge"),
+        NewApp("vscode", "Visual Studio Code"),
+    };
+
+    Equal("notepad", AppSearch.Filter(apps, "jsb").Single().Id);
+    Equal("notepad", AppSearch.Filter(apps, "jishiben").Single().Id);
+    Equal("explorer", AppSearch.Filter(apps, "zyglq").Single().Id);
+    Equal("wechat", AppSearch.Filter(apps, "wx").Single().Id);
+    Equal("edge", AppSearch.Filter(apps, "me").Single().Id);
+    Equal("vscode", AppSearch.Filter(apps, "vsc").Single().Id);
+}
+
+static void TestGridDensityPresets()
+{
+    Equal((6, 3), LauncherGeometry.Grid(1012, 534, "Relaxed"));
+    Equal((7, 4), LauncherGeometry.Grid(1012, 534, "Default"));
+    Equal((8, 5), LauncherGeometry.Grid(1012, 534, "Compact"));
+}
+
+static void TestAppearancePreferencesPersistence()
+{
+    var root = Path.Combine(Path.GetTempPath(), "Launchpad.Core.Tests", Guid.NewGuid().ToString("N"));
+    try
+    {
+        var layout = new LayoutDocument { ThemeMode = "Dark", GridDensity = "Compact" };
+        new LayoutStore(root).Save(layout);
+        var loaded = new LayoutStore(root).Load();
+        Equal("Dark", loaded.ThemeMode);
+        Equal("Compact", loaded.GridDensity);
+    }
+    finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+}
+
+static void TestVersionCompare()
+{
+    True(VersionCompare.IsNewer("v2.1", "2.0.0"));
+    True(VersionCompare.IsNewer("v2.0.1", "2.0.0"));
+    True(VersionCompare.IsNewer("v3.0.0", "2.9.9"));
+    True(!VersionCompare.IsNewer("v2.0", "2.0.0"));
+    True(!VersionCompare.IsNewer("v2.0.0", "2.0.0"));
+    True(!VersionCompare.IsNewer("v1.9.9", "2.0.0"));
+    True(!VersionCompare.IsNewer("invalid", "2.0.0"));
 }
 
 static void True(bool value)

@@ -531,10 +531,13 @@ internal static class Program
         var addButton = Element<Button>("AddButton");
         Call("AddApps_Click", addButton, new RoutedEventArgs());
         await Settle();
-        Check(addButton.ContextMenu is { IsOpen: true } addMenu && addMenu.Items.Count == 2
+        Check(addButton.ContextMenu is { IsOpen: true } addMenu && addMenu.Items.Count == 5
             && ((MenuItem)addMenu.Items[0]).Header.ToString()!.Contains("文件")
-            && ((MenuItem)addMenu.Items[1]).Header.ToString()!.Contains("文件夹"),
-            "add menu offers files and disk folders through the shared flow");
+            && ((MenuItem)addMenu.Items[1]).Header.ToString()!.Contains("文件夹")
+            && ((MenuItem)addMenu.Items[2]).Header.ToString()!.Contains("网址")
+            && ((MenuItem)addMenu.Items[3]).Header.ToString()!.Contains("已安装应用")
+            && ((MenuItem)addMenu.Items[4]).Header.ToString()!.Contains("收藏夹"),
+            "add menu offers files, disk folders, web URLs, installed apps and browser bookmarks through the shared flow");
         Check(addButton.ContextMenu!.Items.Cast<MenuItem>().All(item => !item.Header.ToString()!.EndsWith("…") && !item.Header.ToString()!.EndsWith("...")),
             "add menu labels have no trailing ellipsis");
         var timedMenu = addButton.ContextMenu!;

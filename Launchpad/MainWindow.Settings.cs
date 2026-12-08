@@ -21,14 +21,24 @@ public partial class MainWindow
 
     private void ApplyBackdrop()
     {
-        _isDark = SystemTheme.Apply(this);
+        _isDark = SystemTheme.Apply(this, _layout.ThemeMode);
         var acrylic = WindowBackdrop.Apply(this, _isDark);
         GlassSurface.Background = new SolidColorBrush(_isDark
             ? acrylic ? Color.FromArgb(24, 8, 9, 12) : Color.FromRgb(16, 17, 20)
             : acrylic ? Color.FromArgb(46, 247, 249, 253) : Color.FromRgb(237, 241, 247));
-        if (AppearanceHint is not null) AppearanceHint.Text = _isDark ? "跟随系统 · 深色" : "跟随系统 · 浅色";
+        if (AppearanceHint is not null)
+        {
+            AppearanceHint.Text = _layout.ThemeMode switch
+            {
+                "Dark" => "始终深色",
+                "Light" => "始终浅色",
+                _ => _isDark ? "跟随系统 · 深色" : "跟随系统 · 浅色",
+            };
+        }
         RenderTiles();
+        UpdatePinButtonStyle();
         if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
+        if (_state.Page == LauncherPage.General) RefreshGeneralSettings();
     }
 
     private void OpenSettings(LauncherPage page)
@@ -39,19 +49,22 @@ public partial class MainWindow
         _state.FolderId = null;
         _state.SetEditing(false);
         _state.HasOverlay = false;
-        ActionOverlay.Visibility = FolderOverlay.Visibility = Visibility.Collapsed;
+        ActionOverlay.Visibility = AddUrlOverlay.Visibility = InstalledAppsOverlay.Visibility = BookmarksOverlay.Visibility = UpdateOverlay.Visibility = FolderOverlay.Visibility = Visibility.Collapsed;
         SearchBox.Clear();
         HomePage.Visibility = Visibility.Collapsed;
         SettingsPage.Visibility = Visibility.Visible;
         AppsSettingsCard.Visibility = page == LauncherPage.Apps ? Visibility.Visible : Visibility.Collapsed;
         HotkeySettings.Visibility = page == LauncherPage.Hotkey ? Visibility.Visible : Visibility.Collapsed;
+        GeneralSettings.Visibility = page == LauncherPage.General ? Visibility.Visible : Visibility.Collapsed;
         AppsTab.Background = page == LauncherPage.Apps ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
         HotkeyTab.Background = page == LauncherPage.Hotkey ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
+        GeneralTab.Background = page == LauncherPage.General ? (Brush)FindResource("SelectedControl") : Brushes.Transparent;
         _hotkeyDraft = string.IsNullOrEmpty(_layout.Hotkey) ? "Alt+Space" : _layout.Hotkey;
         EnableHotkey.IsChecked = !string.IsNullOrEmpty(_layout.Hotkey);
         HotkeyCapture.Content = _hotkeyDraft;
         HotkeyError.Text = "";
         RefreshManagedApps();
+        RefreshGeneralSettings();
         UpdateGridSize();
     }
 
@@ -88,11 +101,30 @@ public partial class MainWindow
     private ContextMenu CreateAppMenu(TileView tile)
     {
         var menu = new ContextMenu { Style = (Style)FindResource(typeof(ContextMenu)) };
-        var rename = new MenuItem { Header = "重命名", Style = (Style)FindResource(typeof(MenuItem)) };
+        var menuItemStyle = (Style)FindResource(typeof(MenuItem));
+        var rename = new MenuItem { Header = "重命名", Style = menuItemStyle };
         rename.Click += (_, _) => BeginRename(tile.Item);
-        var remove = new MenuItem { Header = tile.Item.Kind == LayoutItemKind.Folder ? "解散文件夹" : "从启动台移除", Style = (Style)FindResource(typeof(MenuItem)) };
-        remove.Click += (_, _) => BeginRemove(tile.Item);
         menu.Items.Add(rename);
+
+        if (tile.Item.Kind == LayoutItemKind.App && tile.App is { } app)
+        {
+            if (AppLauncher.CanRunAsAdmin(app))
+            {
+                var runAsAdmin = new MenuItem { Header = "以管理员身份运行", Style = menuItemStyle };
+                runAsAdmin.Click += async (_, _) => await LaunchAppAsAdminAsync(app);
+                menu.Items.Add(runAsAdmin);
+            }
+
+            if (AppLauncher.CanOpenLocation(app))
+            {
+                var openLocation = new MenuItem { Header = "打开所在位置", Style = menuItemStyle };
+                openLocation.Click += (_, _) => OpenAppLocation(app);
+                menu.Items.Add(openLocation);
+            }
+        }
+
+        var remove = new MenuItem { Header = tile.Item.Kind == LayoutItemKind.Folder ? "解散文件夹" : "从启动台移除", Style = menuItemStyle };
+        remove.Click += (_, _) => BeginRemove(tile.Item);
         menu.Items.Add(remove);
         return menu;
     }
@@ -116,6 +148,11 @@ public partial class MainWindow
 
     private void AddApps_Click(object sender, RoutedEventArgs e)
     {
+        if (ReferenceEquals(sender, EmptyManageButton) && _showingWebSection)
+        {
+            OpenAddUrlOverlay();
+            return;
+        }
         if (sender is not Button button) return;
         if (button.ContextMenu is { } existingMenu)
         {
@@ -123,12 +160,22 @@ public partial class MainWindow
             return;
         }
         var menu = new ContextMenu { Style = (Style)FindResource(typeof(ContextMenu)) };
-        var files = new MenuItem { Header = "添加应用或文件", Style = (Style)FindResource(typeof(MenuItem)) };
+        var menuItemStyle = (Style)FindResource(typeof(MenuItem));
+        var files = new MenuItem { Header = "添加应用或文件", Style = menuItemStyle };
         files.Click += async (_, _) => await PickAndImportAsync(false);
-        var folders = new MenuItem { Header = "添加磁盘文件夹", Style = (Style)FindResource(typeof(MenuItem)) };
+        var folders = new MenuItem { Header = "添加磁盘文件夹", Style = menuItemStyle };
         folders.Click += async (_, _) => await PickAndImportAsync(true);
+        var addUrl = new MenuItem { Header = "添加网址", Style = menuItemStyle };
+        addUrl.Click += (_, _) => OpenAddUrlOverlay();
+        var installed = new MenuItem { Header = "从已安装应用导入", Style = menuItemStyle };
+        installed.Click += async (_, _) => await OpenInstalledAppsOverlayAsync();
+        var bookmarks = new MenuItem { Header = "从浏览器收藏夹导入", Style = menuItemStyle };
+        bookmarks.Click += async (_, _) => await OpenBookmarksOverlayAsync();
         menu.Items.Add(files);
         menu.Items.Add(folders);
+        menu.Items.Add(addUrl);
+        menu.Items.Add(installed);
+        menu.Items.Add(bookmarks);
         ConfigureMenuPlacement(menu, button);
         void CloseOnOwnerPress(object inputSender, PreProcessInputEventArgs input)
         {
@@ -169,42 +216,47 @@ public partial class MainWindow
             }
             else
             {
-                var picker = new OpenFileDialog { Title = "添加应用或文件到 Launchpad", Filter = "所有文件 (*.*)|*.*|应用与快捷方式 (*.exe;*.lnk)|*.exe;*.lnk", Multiselect = true };
+                var picker = new OpenFileDialog { Title = "添加应用或文件到 Launchpad", Filter = "所有文件 (*.*)|*.*|应用与快捷方式 (*.exe;*.lnk;*.url)|*.exe;*.lnk;*.url", Multiselect = true };
                 if (picker.ShowDialog(this) != true) return;
                 files = picker.FileNames;
             }
-            // Resolve Shell links off the UI thread, on an STA for COM.
-            var completion = new TaskCompletionSource<(List<LaunchableApp> Apps, List<string> Errors)>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var thread = new Thread(() =>
-            {
-                var apps = new List<LaunchableApp>();
-                var errors = new List<string>();
-                foreach (var file in files)
-                {
-                    try
-                    {
-                        var app = AppImportService.CreateAppFromPath(file);
-                        if (app is not null) apps.Add(app);
-                        else errors.Add($"无法读取 {System.IO.Path.GetFileName(file)} 的启动目标");
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException or ArgumentException)
-                    { errors.Add($"{System.IO.Path.GetFileName(file)}：{ex.Message}"); }
-                }
-                completion.SetResult((apps, errors));
-            }) { IsBackground = true, Name = "Launchpad import" };
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            var result = await completion.Task;
-            var count = _layout.ManualApps.Count;
-            CommitApps(_layout.ManualApps.Concat(result.Apps).ToList());
-            ShowNotice(result.Errors.Count > 0 ? string.Join("；", result.Errors.Take(3))
-                : _layout.ManualApps.Count > count ? $"已添加 {_layout.ManualApps.Count - count} 个项目" : "这些项目已在启动台中");
+            await ImportPathsAsync(files);
         }
         finally
         {
             _modalOperation = false;
             Activate();
         }
+    }
+
+    private async Task ImportPathsAsync(string[] files)
+    {
+        // Resolve Shell links off the UI thread, on an STA for COM.
+        var completion = new TaskCompletionSource<(List<LaunchableApp> Apps, List<string> Errors)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            var apps = new List<LaunchableApp>();
+            var errors = new List<string>();
+            foreach (var file in files)
+            {
+                try
+                {
+                    var app = AppImportService.CreateAppFromPath(file);
+                    if (app is not null) apps.Add(app);
+                    else errors.Add($"无法读取 {System.IO.Path.GetFileName(file)} 的启动目标");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or COMException or ArgumentException)
+                { errors.Add($"{System.IO.Path.GetFileName(file)}：{ex.Message}"); }
+            }
+            completion.SetResult((apps, errors));
+        }) { IsBackground = true, Name = "Launchpad import" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var result = await completion.Task;
+        var count = _layout.ManualApps.Count;
+        CommitApps(_layout.ManualApps.Concat(result.Apps).ToList());
+        ShowNotice(result.Errors.Count > 0 ? string.Join("；", result.Errors.Take(3))
+            : _layout.ManualApps.Count > count ? $"已添加 {_layout.ManualApps.Count - count} 个项目" : "这些项目已在启动台中");
     }
 
     private void CommitApps(List<LaunchableApp> apps)
@@ -216,6 +268,7 @@ public partial class MainWindow
         SaveLayout();
         UpdateGridSize();
         RenderTiles();
+        UpdatePinButtonStyle();
         if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
     }
 
@@ -267,7 +320,11 @@ public partial class MainWindow
                 else
                 {
                     folder.Title = name;
-                    if (_openFolderId == folder.Id) FolderNameInput.Text = name;
+                    if (_openFolderId == folder.Id)
+                    {
+                        FolderNameInput.Text = name;
+                        InlineFolderNameInput.Text = name;
+                    }
                 }
             }
             SaveLayout();
@@ -284,6 +341,10 @@ public partial class MainWindow
         _state.HasOverlay = false;
         _actionItem = null;
         ActionOverlay.Visibility = Visibility.Collapsed;
+        AddUrlOverlay.Visibility = Visibility.Collapsed;
+        InstalledAppsOverlay.Visibility = Visibility.Collapsed;
+        BookmarksOverlay.Visibility = Visibility.Collapsed;
+        UpdateOverlay.Visibility = Visibility.Collapsed;
     }
 
     private void GoBack()

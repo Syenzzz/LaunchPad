@@ -4,7 +4,9 @@
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Launchpad Host" Width="1080" Height="720" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="False" Background="Transparent" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
-        FontFamily="Segoe UI, Microsoft YaHei UI" Foreground="{DynamicResource TextPrimary}"
+        FontFamily=".PingFang SC, PingFang SC, Microsoft YaHei UI, Segoe UI" Foreground="{DynamicResource TextPrimary}"
+        TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.BitmapScalingMode="HighQuality"
         Deactivated="Window_Deactivated" SizeChanged="Window_SizeChanged" PreviewKeyDown="Window_PreviewKeyDown">
     <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" UseAeroCaptionButtons="False"/></shell:WindowChrome.WindowChrome>
     <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
@@ -32,23 +34,43 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition Width="*"/><ColumnDefinition Width="25"/></Grid.ColumnDefinitions>
                             <Path Data="M 11,1 A 10,10 0 1 0 11,21 A 10,10 0 1 0 11,1 M 18,18 L 25,25" Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.8" VerticalAlignment="Center"/>
                             <TextBox x:Name="SearchBox" Grid.Column="1" Background="Transparent" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource Accent}" Cursor="IBeam" BorderThickness="0" FontSize="14" Padding="2,0" VerticalContentAlignment="Center" TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_PreviewKeyDown" AutomationProperties.Name="搜索应用、文件与文件夹"/>
-                            <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="搜索应用、文件与文件夹" FontSize="14" Foreground="{DynamicResource TextSecondary}" Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                            <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="搜索应用、文件与网址" FontSize="14" Foreground="{DynamicResource TextSecondary}" Margin="2,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                             <Button x:Name="ClearSearchButton" Grid.Column="2" Style="{StaticResource QuietButton}" Padding="0" BorderThickness="0" Background="Transparent" Content="×" FontSize="18" Visibility="Collapsed" Click="ClearSearch_Click" ToolTip="清空搜索" AutomationProperties.Name="清空搜索"/>
                         </Grid>
                     </Border>
                     <StackPanel x:Name="HomeActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="PinButton" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Click="Pin_Click" Padding="11" Margin="0,0,6,0" ToolTip="固定窗口（失焦不自动收起，方便连续拖入）" AutomationProperties.Name="固定窗口">
+                            <Path x:Name="PinIcon" Data="M 5,1 L 11,1 L 10,6 L 13,9 L 13,10.5 L 8.75,10.5 L 8.75,15 L 7.25,15 L 7.25,10.5 L 3,10.5 L 3,9 L 6,6 Z" Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource TextSecondary}"/>
+                        </Button>
                         <Button x:Name="AddButton" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Click="AddApps_Click" Padding="11" Margin="0,0,6,0" ToolTip="添加项目" AutomationProperties.Name="添加项目"><Path Data="M 8,1 L 8,15 M 1,8 L 15,8" Width="15" Height="15" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.7"/></Button>
                         <Button x:Name="EditButton" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Click="Edit_Click" Padding="12,10" Margin="0,0,6,0" Content="整理"/>
                         <Button Style="{StaticResource QuietButton}" Click="Settings_Click" Padding="11" ToolTip="设置" AutomationProperties.Name="设置"><Path Data="M 1,4 L 17,4 M 1,10 L 17,10 M 1,16 L 17,16 M 6,1 L 6,7 M 12,7 L 12,13 M 7,13 L 7,19" Width="17" Height="17" Stretch="Uniform" Stroke="{DynamicResource TextSecondary}" StrokeThickness="1.6"/></Button>
                     </StackPanel>
                 </Grid>
-                <Grid Grid.Row="1" VerticalAlignment="Center" Margin="10,0"><TextBlock x:Name="SectionTitle" Visibility="Collapsed" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/><TextBlock x:Name="SectionHint" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/></Grid>
+                <Grid Grid.Row="1" VerticalAlignment="Center" Margin="10,0">
+                    <TextBlock x:Name="SectionTitle" Visibility="Collapsed" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <Border x:Name="HomeSectionTabs" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource ControlSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="12" Padding="3">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="AppsSectionButton" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Content="应用" Padding="14,5" BorderThickness="0" Click="AppsSection_Click" Margin="0,0,2,0"/>
+                            <Button x:Name="WebSectionButton" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Content="网页" Padding="14,5" BorderThickness="0" Click="WebSection_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Grid x:Name="InlineFolderBar" Visibility="Collapsed" VerticalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{StaticResource QuietButton}" Tag="NeutralFocus" Content="←  网页" Padding="12,6" Click="FolderReturnButton_Click" AllowDrop="True" DragOver="FolderReturnButton_DragOver" Drop="FolderReturnButton_Drop" ToolTip="返回网页列表；整理时拖到这里移出文件夹"/>
+                        <TextBox x:Name="InlineFolderNameInput" Grid.Column="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource Accent}" FontSize="17" FontWeight="SemiBold" Padding="14,4" VerticalContentAlignment="Center" TextChanged="InlineFolderNameInput_TextChanged" PreviewKeyDown="InlineFolderNameInput_PreviewKeyDown" AutomationProperties.Name="网页文件夹名称"/>
+                    </Grid>
+                    <TextBlock x:Name="SectionHint" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
                 <Grid x:Name="GridArea" Grid.Row="2" Background="Transparent" SizeChanged="GridArea_SizeChanged">
                     <UniformGrid x:Name="TilesGrid" Columns="7" Rows="4"/>
                     <StackPanel x:Name="EmptyStatePanel" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                         <Border Width="86" Height="86" Background="{DynamicResource ControlSurface}" CornerRadius="26" HorizontalAlignment="Center" Margin="0,0,0,22"><Path Data="M 1,1 L 12,1 12,12 1,12 Z M 19,1 L 30,1 30,12 19,12 Z M 1,19 L 12,19 12,30 1,30 Z M 19,19 L 30,19 30,30 19,30 Z" Width="32" Height="32" Stretch="Uniform" Fill="{DynamicResource TextSecondary}"/></Border>
-                        <TextBlock x:Name="EmptyState" Text="把喜欢的应用放在这里" FontSize="22" FontWeight="SemiBold" TextAlignment="Center"/>
-                        <TextBlock x:Name="EmptyHint" Text="只显示你亲自添加的应用，让桌面更清爽。" FontSize="13" Margin="0,12,0,24" Foreground="{DynamicResource TextSecondary}" TextAlignment="Center"/>
+                        <TextBlock x:Name="EmptyState" Text="把常用的项目放在这里" FontSize="22" FontWeight="SemiBold" TextAlignment="Center"/>
+                        <TextBlock x:Name="EmptyHint" Text="添加应用、文件、文件夹或网址，也可直接拖入。" FontSize="13" Margin="0,12,0,24" Foreground="{DynamicResource TextSecondary}" TextAlignment="Center"/>
                         <Button x:Name="EmptyManageButton" Style="{StaticResource PrimaryButton}" Content="添加第一个项目" Click="AddApps_Click" HorizontalAlignment="Center" Padding="24,12"/>
                     </StackPanel>
                 </Grid>
@@ -61,8 +83,9 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="174"/><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Background="{DynamicResource SidebarSurface}" CornerRadius="18" Padding="10"><StackPanel>
                         <Button x:Name="AppsTab" Style="{StaticResource QuietButton}" Content="项目管理" Click="AppsTab_Click" Margin="0,0,0,6"/>
-                        <Button x:Name="HotkeyTab" Style="{StaticResource QuietButton}" Content="快捷键" Click="HotkeyTab_Click"/>
-                        <TextBlock Text="Launchpad" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="12,30,0,0"/><TextBlock x:Name="AppearanceHint" Text="跟随系统" Foreground="{DynamicResource TextSecondary}" FontSize="10" Margin="12,6,0,0"/>
+                        <Button x:Name="HotkeyTab" Style="{StaticResource QuietButton}" Content="快捷键" Click="HotkeyTab_Click" Margin="0,0,0,6"/>
+                        <Button x:Name="GeneralTab" Style="{StaticResource QuietButton}" Content="常规与外观" Click="GeneralTab_Click"/>
+                        <TextBlock Text="LaunchPad" Foreground="{DynamicResource TextSecondary}" FontSize="11" Margin="12,30,0,0"/><TextBlock x:Name="AppearanceHint" Text="跟随系统" Foreground="{DynamicResource TextSecondary}" FontSize="10" Margin="12,6,0,0"/>
                     </StackPanel></Border>
                     <Border x:Name="AppsSettingsCard" Grid.Column="2" CornerRadius="20" Background="{DynamicResource PanelSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Padding="24">
                         <Grid x:Name="AppsSettings"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -79,6 +102,46 @@
                         <Button Content="保存快捷键" Style="{StaticResource PrimaryButton}" Click="SaveHotkey_Click" HorizontalAlignment="Left" Margin="0,24,0,0"/>
                         <TextBlock Text="快捷键不可用时，仍可通过系统托盘打开。" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="0,24,0,0" TextWrapping="Wrap"/>
                     </StackPanel></Border>
+                    <Border x:Name="GeneralSettings" Grid.Column="2" CornerRadius="20" Background="{DynamicResource PanelSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Padding="30" Visibility="Collapsed">
+                        <ScrollViewer Style="{StaticResource AppListScrollViewer}">
+                            <StackPanel>
+                                <TextBlock Text="常规与外观" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,24"/>
+
+                                <TextBlock Text="启动" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="EnableStartupCheckBox" Content="登录 Windows 时自动启动" FontSize="14" Margin="0,0,0,26" Checked="EnableStartup_Changed" Unchecked="EnableStartup_Changed"/>
+
+                                <TextBlock Text="外观主题" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
+                                    <Button x:Name="ThemeSystemButton" Style="{StaticResource QuietButton}" Content="跟随系统" Tag="System" Click="ThemeMode_Click" Margin="0,0,8,0"/>
+                                    <Button x:Name="ThemeDarkButton" Style="{StaticResource QuietButton}" Content="深色" Tag="Dark" Click="ThemeMode_Click" Margin="0,0,8,0"/>
+                                    <Button x:Name="ThemeLightButton" Style="{StaticResource QuietButton}" Content="浅色" Tag="Light" Click="ThemeMode_Click"/>
+                                </StackPanel>
+
+                                <TextBlock Text="网格密度" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,26">
+                                    <Button x:Name="GridRelaxedButton" Style="{StaticResource QuietButton}" Content="宽松 6×3" Tag="Relaxed" Click="GridDensity_Click" Margin="0,0,8,0"/>
+                                    <Button x:Name="GridDefaultButton" Style="{StaticResource QuietButton}" Content="默认 7×4" Tag="Default" Click="GridDensity_Click" Margin="0,0,8,0"/>
+                                    <Button x:Name="GridCompactButton" Style="{StaticResource QuietButton}" Content="紧凑 8×5" Tag="Compact" Click="GridDensity_Click"/>
+                                </StackPanel>
+
+                                <TextBlock Text="备份与同步" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
+                                <WrapPanel Margin="0,0,0,14">
+                                    <Button Style="{StaticResource QuietButton}" Content="打开配置目录" Click="OpenConfigFolder_Click" Margin="0,0,8,8"/>
+                                    <Button Style="{StaticResource QuietButton}" Content="导出布局备份" Click="ExportLayout_Click" Margin="0,0,8,8"/>
+                                    <Button Style="{StaticResource QuietButton}" Content="导入布局备份" Click="ImportLayout_Click" Margin="0,0,8,8"/>
+                                    <Button Style="{StaticResource QuietButton}" Content="浏览器插件目录" Click="OpenExtensionFolder_Click" Margin="0,0,0,8"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="BrowserBridgeStatus" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,26"/>
+
+                                <TextBlock Text="版本与更新" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,12"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CurrentVersionText" Text="LaunchPad v2.0.0" FontSize="14" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                                    <Button x:Name="CheckUpdateButton" Style="{StaticResource QuietButton}" Content="检查更新" Click="CheckUpdate_Click"/>
+                                </StackPanel>
+                                <TextBlock x:Name="UpdateCheckStatus" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,10,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
                 </Grid>
             </Grid>
             <Grid x:Name="FolderOverlay" Visibility="Collapsed">
@@ -87,7 +150,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="*"/><RowDefinition Height="32"/></Grid.RowDefinitions>
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Button Style="{StaticResource QuietButton}" Content="←" Padding="12,8" Margin="0,0,12,12" Click="FolderReturnButton_Click" AllowDrop="True" DragOver="FolderReturnButton_DragOver" Drop="FolderReturnButton_Drop" ToolTip="返回；拖到这里移出文件夹"/>
-                        <TextBox x:Name="FolderNameInput" Grid.Column="1" Background="Transparent" BorderThickness="0" FontSize="20" FontWeight="SemiBold" Padding="3,5" TextChanged="FolderNameInput_TextChanged" AutomationProperties.Name="文件夹名称"/>
+                        <TextBox x:Name="FolderNameInput" Grid.Column="1" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource Accent}" SelectionBrush="{DynamicResource Accent}" FontSize="20" FontWeight="SemiBold" Padding="3,5" TextChanged="FolderNameInput_TextChanged" AutomationProperties.Name="文件夹名称"/>
                         <Button x:Name="FolderEditButton" Grid.Column="2" Content="整理" Style="{StaticResource QuietButton}" Tag="NeutralFocus" Padding="12,8" Margin="0,0,0,12" Click="Edit_Click"/>
                     </Grid>
                     <UniformGrid x:Name="FolderTilesGrid" Background="Transparent" Grid.Row="1" Columns="5" Rows="3" Height="360"/>
@@ -99,7 +162,122 @@
                 <TextBox x:Name="ActionInput" Style="{StaticResource GlassInput}" MaxLength="120"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0"><Button Content="取消" Style="{StaticResource QuietButton}" Click="CancelAction_Click" Margin="0,0,8,0"/><Button x:Name="ConfirmActionButton" Content="保存" Style="{StaticResource PrimaryButton}" Click="ConfirmAction_Click"/></StackPanel>
             </StackPanel></Border></Grid>
+            <Grid x:Name="AddUrlOverlay" Visibility="Collapsed" Background="#400F1B31">
+                <Border Width="440" Margin="24" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="22" Padding="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="添加网址" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,18"/>
+                        <TextBlock Text="网址" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="UrlAddressInput" Style="{StaticResource GlassInput}" MaxLength="2048" Margin="0,0,0,14"/>
+                        <TextBlock Text="名称（留空自动使用域名）" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6"/>
+                        <TextBox x:Name="UrlTitleInput" Style="{StaticResource GlassInput}" MaxLength="120"/>
+                        <TextBlock x:Name="UrlErrorText" Foreground="{DynamicResource Error}" FontSize="12" Margin="0,10,0,0" Visibility="Collapsed"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                            <Button Content="取消" Style="{StaticResource QuietButton}" Click="CancelUrlOverlay_Click" Margin="0,0,8,0"/>
+                            <Button Content="添加" Style="{StaticResource PrimaryButton}" Click="ConfirmAddUrl_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Grid x:Name="InstalledAppsOverlay" Visibility="Collapsed" Background="#400F1B31">
+                <Border Width="640" Height="520" Margin="24" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="24" Padding="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,14">
+                            <TextBlock Text="从已安装应用导入" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="InstalledAppsCount" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBox x:Name="InstalledAppsSearchBox" Grid.Row="1" Style="{StaticResource GlassInput}" Margin="0,0,0,14" TextChanged="InstalledAppsSearchBox_TextChanged" AutomationProperties.Name="筛选已安装应用"/>
+                        <ScrollViewer Grid.Row="2" Style="{StaticResource AppListScrollViewer}">
+                            <StackPanel x:Name="InstalledAppsList"/>
+                        </ScrollViewer>
+                        <Grid Grid.Row="3" Margin="0,16,0,0">
+                            <TextBlock x:Name="InstalledAppsSelectionHint" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="取消" Style="{StaticResource QuietButton}" Click="CancelInstalledApps_Click" Margin="0,0,8,0"/>
+                                <Button x:Name="ConfirmInstalledAppsButton" Content="导入所选" Style="{StaticResource PrimaryButton}" Click="ConfirmInstalledApps_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+            <Grid x:Name="BookmarksOverlay" Visibility="Collapsed" Background="#400F1B31">
+                <Border Width="680" Height="540" Margin="24" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="24" Padding="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Grid Margin="0,0,0,12">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="从浏览器收藏夹导入" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <Button x:Name="BookmarksFilterAll" Style="{StaticResource QuietButton}" Content="全部" Tag="All" Padding="10,4" Margin="0,0,6,0" Click="BookmarksBrowserFilter_Click"/>
+                                <Button x:Name="BookmarksFilterEdge" Style="{StaticResource QuietButton}" Content="Edge" Tag="Edge" Padding="10,4" Margin="0,0,6,0" Click="BookmarksBrowserFilter_Click"/>
+                                <Button x:Name="BookmarksFilterChrome" Style="{StaticResource QuietButton}" Content="Chrome" Tag="Chrome" Padding="10,4" Click="BookmarksBrowserFilter_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="BookmarksCount" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBox x:Name="BookmarksSearchBox" Grid.Row="1" Style="{StaticResource GlassInput}" Margin="0,0,0,12" TextChanged="BookmarksSearchBox_TextChanged" AutomationProperties.Name="筛选浏览器收藏夹"/>
+                        <ScrollViewer Grid.Row="2" Style="{StaticResource AppListScrollViewer}">
+                            <StackPanel x:Name="BookmarksList"/>
+                        </ScrollViewer>
+                        <Grid Grid.Row="3" Margin="0,16,0,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="BookmarksGroupByFolder" Content="按文件夹自动分组" IsChecked="True" FontSize="13" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                                <TextBlock x:Name="BookmarksSelectionHint" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="取消" Style="{StaticResource QuietButton}" Click="CancelBookmarks_Click" Margin="0,0,8,0"/>
+                                <Button x:Name="ConfirmBookmarksButton" Content="导入所选" Style="{StaticResource PrimaryButton}" Click="ConfirmBookmarks_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+            <Grid x:Name="UpdateOverlay" Visibility="Collapsed" Background="#400F1B31">
+                <Border Width="480" MaxHeight="480" Margin="24" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" CornerRadius="22" Padding="26" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="0,0,0,14">
+                            <TextBlock x:Name="UpdateOverlayTitle" Text="发现新版本" FontSize="20" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="UpdateOverlaySubtitle" FontSize="12" Foreground="{DynamicResource TextSecondary}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" MaxHeight="240" Style="{StaticResource AppListScrollViewer}">
+                            <TextBlock x:Name="UpdateOverlayNotes" TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="{DynamicResource TextPrimary}"/>
+                        </ScrollViewer>
+                        <Grid Grid.Row="2" Margin="0,20,0,0">
+                            <Button Content="忽略此版本" Style="{StaticResource QuietButton}" Click="SkipUpdateVersion_Click" HorizontalAlignment="Left"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="稍后" Style="{StaticResource QuietButton}" Click="CloseUpdateOverlay_Click" Margin="0,0,8,0"/>
+                                <Button Content="前往下载" Style="{StaticResource PrimaryButton}" Click="DownloadUpdate_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
+        <Border x:Name="UpdateBanner" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,16" CornerRadius="14" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" Padding="14,8">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="UpdateBannerText" Text="发现新版本" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Content="查看更新" Style="{StaticResource PrimaryButton}" Padding="10,5" FontSize="12" Click="OpenUpdateOverlay_Click" Margin="0,0,6,0"/>
+                <Button Content="×" Style="{StaticResource QuietButton}" Padding="8,4" FontSize="13" Click="DismissUpdateBanner_Click" ToolTip="本次收起"/>
+            </StackPanel>
+        </Border>
+        <Border x:Name="ExternalDropOverlay" Visibility="Collapsed" IsHitTestVisible="False" Margin="20" CornerRadius="22" Background="#4010151E" BorderBrush="{DynamicResource Accent}" BorderThickness="2">
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="16" Padding="24,14">
+                <TextBlock x:Name="ExternalDropText" Text="松开鼠标添加到启动台" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            </Border>
+        </Border>
         <Border x:Name="NoticePanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="24,0,24,56" CornerRadius="12" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource InputBorder}" BorderThickness="1" Padding="18,12" MaxWidth="620"><TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}" FontSize="12"/></Border>
         <Border x:Name="DragPreviousPage" Visibility="Collapsed" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="12,0" Width="52" Padding="5,10" CornerRadius="16" Background="{DynamicResource ActionSurface}" BorderBrush="{DynamicResource Accent}" BorderThickness="1">
             <StackPanel><TextBlock Text="‹" FontSize="28" TextAlignment="Center"/><TextBlock Text="上一页" FontSize="10" TextAlignment="Center" Margin="0,0,0,8"/><Grid Width="30" Height="3" Background="{DynamicResource ControlBorder}"><Border x:Name="PreviousDwellBar" Width="0" HorizontalAlignment="Left" Background="{DynamicResource Accent}" CornerRadius="1.5"/></Grid></StackPanel>

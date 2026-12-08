@@ -29,6 +29,9 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     internal static extern bool SetForegroundWindow(IntPtr window);
 
+    [DllImport("user32.dll")]
+    internal static extern short GetAsyncKeyState(int vKey);
+
     [DllImport("gdi32.dll")]
     internal static extern bool DeleteObject(IntPtr handle);
 

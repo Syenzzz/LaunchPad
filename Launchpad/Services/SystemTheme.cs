@@ -6,9 +6,16 @@ namespace Launchpad.Services;
 
 internal static class SystemTheme
 {
-    public static bool Apply(Window window)
+    public static bool ResolveDark(string? themeMode) => themeMode switch
     {
-        var dark = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is int value && value == 0;
+        "Dark" => true,
+        "Light" => false,
+        _ => Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is int value && value == 0,
+    };
+
+    public static bool Apply(Window window, string? themeMode = null)
+    {
+        var dark = ResolveDark(themeMode);
         var palette = new (string Key, string Light, string Dark)[]
         {
             ("TextPrimary", "#252B35", "#EEF0F5"),
