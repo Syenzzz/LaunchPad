@@ -12,6 +12,38 @@ public static class VersionCompare
         return candidate > current;
     }
 
+    public static bool TryExtractTagFromReleaseUrl(string? location, out string tag)
+    {
+        tag = "";
+        if (string.IsNullOrWhiteSpace(location))
+        {
+            return false;
+        }
+
+        const string marker = "/releases/tag/";
+        var index = location.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        var candidate = location[(index + marker.Length)..].Trim();
+        var stop = candidate.IndexOfAny(['?', '#', '/']);
+        if (stop >= 0)
+        {
+            candidate = candidate[..stop];
+        }
+
+        candidate = Uri.UnescapeDataString(candidate).Trim();
+        if (!TryParse(candidate, out _))
+        {
+            return false;
+        }
+
+        tag = candidate;
+        return true;
+    }
+
     public static bool TryParse(string? raw, out Version version)
     {
         version = new Version(0, 0, 0);

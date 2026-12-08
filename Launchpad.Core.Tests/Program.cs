@@ -400,6 +400,8 @@ static void TestVersionCompare()
     True(!VersionCompare.IsNewer("v2.0.0", "2.0.0"));
     True(!VersionCompare.IsNewer("v1.9.9", "2.0.0"));
     True(!VersionCompare.IsNewer("invalid", "2.0.0"));
+    True(VersionCompare.TryExtractTagFromReleaseUrl("https://github.com/Syenzzz/LaunchPad/releases/tag/v2.1.0", out var tag) && tag == "v2.1.0");
+    True(!VersionCompare.TryExtractTagFromReleaseUrl("https://github.com/Syenzzz/LaunchPad/releases", out _));
 }
 
 static void True(bool value)
