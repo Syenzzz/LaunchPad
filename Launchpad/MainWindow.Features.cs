@@ -16,7 +16,7 @@ public partial class MainWindow
     private IReadOnlyList<LaunchableApp> _installedAppsCatalog = [];
     private readonly HashSet<string> _selectedInstalledIds = new(StringComparer.Ordinal);
     private IReadOnlyList<BrowserBookmarkEntry> _bookmarksCatalog = [];
-    private readonly HashSet<string> _selectedBookmarkUrls = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _selectedBookmarkUrls = new(StringComparer.Ordinal);
     private string _bookmarkBrowserFilter = "All";
     private ReleaseUpdateInfo? _availableUpdate;
     private CancellationTokenSource? _updateCheckCts;
@@ -83,7 +83,7 @@ public partial class MainWindow
     {
         var candidate = AppImportService.CreateAppFromUrl(rawUrl);
         if (candidate is null) return false;
-        return Dispatcher.Invoke(() => _appsById.ContainsKey(candidate.Id));
+        return Dispatcher.Invoke(() => _webUrls.Contains(candidate.ParsingName));
     }
 
     private IReadOnlyList<string> HandleBrowserCheckUrls(IReadOnlyList<string> urls)
@@ -94,7 +94,7 @@ public partial class MainWindow
             foreach (var raw in urls)
             {
                 var candidate = AppImportService.CreateAppFromUrl(raw);
-                if (candidate is not null && _appsById.ContainsKey(candidate.Id))
+                if (candidate is not null && _webUrls.Contains(candidate.ParsingName))
                 {
                     existing.Add(raw);
                 }
@@ -119,7 +119,7 @@ public partial class MainWindow
     private (int Added, int Skipped, string Message) ImportWebBookmarks(IReadOnlyList<BrowserImportItem> items, bool groupByFolder)
     {
         var addedApps = new List<(LaunchableApp App, string? Folder)>();
-        var seenIds = new HashSet<string>(_appsById.Keys, StringComparer.Ordinal);
+        var seenUrls = new HashSet<string>(_webUrls, StringComparer.Ordinal);
         var skipped = 0;
 
         foreach (var item in items)
@@ -136,7 +136,7 @@ public partial class MainWindow
                 app = app with { IconSource = item.Favicon!.Trim() };
             }
 
-            if (!seenIds.Add(app.Id))
+            if (!seenUrls.Add(app.ParsingName))
             {
                 skipped++;
                 continue;
@@ -162,7 +162,7 @@ public partial class MainWindow
         {
             var groups = addedApps
                 .Where(x => !string.IsNullOrWhiteSpace(x.Folder))
-                .GroupBy(x => x.Folder!, StringComparer.OrdinalIgnoreCase);
+                .GroupBy(x => x.Folder!, StringComparer.Ordinal);
 
             var layoutChanged = false;
             foreach (var group in groups)
@@ -171,7 +171,7 @@ public partial class MainWindow
                 var ids = group.Select(x => x.App.Id).ToList();
                 var existingFolder = _layout.Items.FirstOrDefault(item =>
                     item.Kind == LayoutItemKind.Folder
-                    && string.Equals(item.Title, folderTitle, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(item.Title, folderTitle, StringComparison.Ordinal)
                     && IsWebLayoutItem(item));
 
                 if (existingFolder is not null)
@@ -367,7 +367,7 @@ public partial class MainWindow
             var selectableInGroup = groupEntries.Where(entry =>
             {
                 var candidate = AppImportService.CreateAppFromUrl(entry.Url);
-                return candidate is not null && !_appsById.ContainsKey(candidate.Id);
+                return candidate is not null && !_webUrls.Contains(candidate.ParsingName);
             }).ToList();
 
             var headerGrid = new Grid { Margin = new Thickness(0, 10, 0, 4) };
@@ -426,7 +426,7 @@ public partial class MainWindow
             foreach (var entry in groupEntries)
             {
                 var candidate = AppImportService.CreateAppFromUrl(entry.Url);
-                var alreadyAdded = candidate is not null && _appsById.ContainsKey(candidate.Id);
+                var alreadyAdded = candidate is not null && _webUrls.Contains(candidate.ParsingName);
 
                 var row = new Grid { Margin = new Thickness(18, 3, 4, 3) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
@@ -506,7 +506,7 @@ public partial class MainWindow
     {
         var picked = _bookmarksCatalog
             .Where(b => _selectedBookmarkUrls.Contains(b.Url))
-            .GroupBy(b => b.Url, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(b => b.Url, StringComparer.Ordinal)
             .Select(g => g.First())
             .Select(b => new BrowserImportItem(b.Url, b.Title, null, b.FolderName))
             .ToList();
@@ -543,7 +543,7 @@ public partial class MainWindow
 
         return Dispatcher.Invoke(() =>
         {
-            if (_appsById.ContainsKey(candidate.Id))
+            if (_webUrls.Contains(candidate.ParsingName))
             {
                 return (false, $"“{candidate.Name}”已在启动台中");
             }
@@ -604,15 +604,15 @@ public partial class MainWindow
             return;
         }
 
-        var before = _layout.ManualApps.Count;
-        CommitApps(_layout.ManualApps.Concat([app]).ToList());
+        var added = !_webUrls.Contains(app.ParsingName);
+        if (added) CommitApps(_layout.ManualApps.Concat([app]).ToList());
         CloseAction();
         if (_state.Page == LauncherPage.Home)
         {
             _showingWebSection = true;
             RenderTiles(resetPage: true);
         }
-        ShowNotice(_layout.ManualApps.Count > before ? $"已添加网址“{app.Name}”" : "该网址已在启动台中");
+        ShowNotice(added ? $"已添加网址“{app.Name}”" : "该网址已在启动台中");
     }
 
     private async Task OpenInstalledAppsOverlayAsync()
@@ -1029,27 +1029,7 @@ public partial class MainWindow
                 Filter = "LaunchPad 备份 (*.json)|*.json",
             };
             if (dialog.ShowDialog(this) != true) return;
-            var loaded = JsonSerializer.Deserialize<LayoutDocument>(File.ReadAllText(dialog.FileName));
-            if (loaded is null || loaded.ManualApps is null || loaded.Items is null)
-            {
-                ShowNotice("备份文件格式无效");
-                return;
-            }
-
-            loaded.Version = Math.Max(2, loaded.Version);
-            loaded.Hotkey = string.IsNullOrWhiteSpace(loaded.Hotkey) ? _layout.Hotkey : loaded.Hotkey;
-            loaded.ThemeMode = string.IsNullOrWhiteSpace(loaded.ThemeMode) ? "System" : loaded.ThemeMode;
-            loaded.GridDensity = string.IsNullOrWhiteSpace(loaded.GridDensity) ? "Default" : loaded.GridDensity;
-            LayoutEditor.SyncManualApps(loaded, loaded.ManualApps);
-
-            _layout = loaded;
-            _appsById.Clear();
-            foreach (var app in _layout.ManualApps) _appsById.TryAdd(app.Id, app);
-            _managedAppsDirty = true;
-            _homeTilesDirty = true;
-            SaveLayout();
-            ApplyBackdrop();
-            ShowNotice($"已导入备份，共 {_layout.ManualApps.Count} 个项目");
+            ImportLayout(dialog.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -1060,6 +1040,59 @@ public partial class MainWindow
             _modalOperation = false;
             Activate();
         }
+    }
+
+    private void ImportLayout(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var json = JsonDocument.Parse(stream);
+        var root = json.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty(nameof(LayoutDocument.Items), out var items) || items.ValueKind != JsonValueKind.Array
+            || !root.TryGetProperty(nameof(LayoutDocument.ManualApps), out var apps) || apps.ValueKind != JsonValueKind.Array)
+        {
+            ShowNotice("备份文件格式无效");
+            return;
+        }
+
+        var loaded = root.Deserialize<LayoutDocument>()!;
+        if (loaded.ManualApps.Any(app => app is null || string.IsNullOrWhiteSpace(app.Id)
+            || string.IsNullOrWhiteSpace(app.Name) || string.IsNullOrWhiteSpace(app.ParsingName)))
+        {
+            ShowNotice("备份文件格式无效");
+            return;
+        }
+
+        loaded.Version = Math.Max(2, loaded.Version);
+        if (!root.TryGetProperty(nameof(LayoutDocument.Hotkey), out _) || loaded.Hotkey is null)
+            loaded.Hotkey = _layout.Hotkey;
+        loaded.ThemeMode = string.IsNullOrWhiteSpace(loaded.ThemeMode) ? "System" : loaded.ThemeMode;
+        loaded.GridDensity = string.IsNullOrWhiteSpace(loaded.GridDensity) ? "Default" : loaded.GridDensity;
+        LayoutEditor.SyncManualApps(loaded, loaded.ManualApps);
+
+        var hotkeyChanged = !string.Equals(loaded.Hotkey, _layout.Hotkey, StringComparison.Ordinal);
+        if (hotkeyChanged && _hotkey?.TryChange(loaded.Hotkey) is { } error)
+        {
+            ShowNotice($"导入失败：{error}");
+            return;
+        }
+
+        try
+        {
+            _store.Save(loaded);
+        }
+        catch
+        {
+            if (hotkeyChanged) _hotkey?.TryChange(_layout.Hotkey);
+            throw;
+        }
+
+        _layout = loaded;
+        IndexManualApps();
+        _managedAppsDirty = true;
+        _homeTilesDirty = true;
+        ApplyBackdrop();
+        ShowNotice($"已导入备份，共 {_layout.ManualApps.Count} 个项目");
     }
 
     private void OpenExtensionFolder_Click(object sender, RoutedEventArgs e)

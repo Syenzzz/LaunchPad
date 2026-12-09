@@ -32,6 +32,7 @@ public partial class MainWindow : Window, IDisposable
     private readonly DispatcherTimer _edgeHoverTimer = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private readonly DispatcherTimer _folderTitleSaveTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
     private readonly Dictionary<string, LaunchableApp> _appsById = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _webUrls = new(StringComparer.Ordinal);
     private readonly List<TileView> _visibleTiles = [];
     private HwndSource? _windowSource;
 
@@ -83,11 +84,7 @@ public partial class MainWindow : Window, IDisposable
         _isDark = SystemTheme.Apply(this, _layout.ThemeMode);
 
         // 升级旧版本布局
-        var upgradedLayout = _layout.Version < 2;
-        if (upgradedLayout)
-        {
-            BackupAndUpgradeLayout();
-        }
+        var upgradedLayout = _layout.Version < 2 && BackupAndUpgradeLayout();
 
         _layout.Items = (_layout.Items ?? [])
             .Where(item => item is not null
@@ -124,10 +121,7 @@ public partial class MainWindow : Window, IDisposable
         }
 
         // 加载手动添加的应用到内存字典
-        foreach (var app in _layout.ManualApps)
-        {
-            _appsById.TryAdd(app.Id, app);
-        }
+        IndexManualApps();
 
         _icons = new ShellIconCache(dataDirectory);
         _noticeTimer.Tick += (_, _) =>
@@ -330,33 +324,23 @@ public partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void BackupAndUpgradeLayout()
+    private bool BackupAndUpgradeLayout()
     {
         try
         {
-            // 备份旧版本布局
-            var dataDir = IOPath.GetDirectoryName(_store.GetType().GetField("_directory",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                ?.GetValue(_store) as string ?? "");
-            if (!string.IsNullOrEmpty(dataDir))
-            {
-                var primaryPath = IOPath.Combine(dataDir, "layout.json");
-                var backupPath = IOPath.Combine(dataDir, $"layout.v{_layout.Version}.backup.json");
-                if (File.Exists(primaryPath))
-                {
-                    File.Copy(primaryPath, backupPath, overwrite: true);
-                }
-            }
+            _store.PreserveVersion(_layout);
 
             // 清空旧版本自动扫描的应用，保留布局结构
             _layout.Version = 2;
             _layout.ManualApps = [];
-            _layout.Items.Clear();
+            _layout.Items = [];
             ShowNotice("已升级到新版本，应用列表已清空。请在应用管理中手动添加应用。");
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // 静默失败，继续使用默认空列表
+            ShowNotice($"无法备份旧版布局：{ex.Message}");
+            return false;
         }
     }
 

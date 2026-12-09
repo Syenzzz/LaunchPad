@@ -199,7 +199,12 @@ public partial class MainWindow
         var cursor = initialEnd;
         void AppendNextChunk()
         {
-            if (_disposed || token != _managedAppsRenderToken || _state.Page != LauncherPage.Apps) return;
+            if (_disposed || token != _managedAppsRenderToken) return;
+            if (_state.Page != LauncherPage.Apps)
+            {
+                _managedAppsDirty = true;
+                return;
+            }
             const int chunkSize = 16;
             var limit = Math.Min(cursor + chunkSize, apps.Length);
             for (; cursor < limit; cursor++)
@@ -426,7 +431,9 @@ public partial class MainWindow
         thread.Start();
         var result = await completion.Task;
         var count = _layout.ManualApps.Count;
-        CommitApps(_layout.ManualApps.Concat(result.Apps).ToList());
+        var seenUrls = new HashSet<string>(_webUrls, StringComparer.Ordinal);
+        var newApps = result.Apps.Where(app => AppImportService.GetWebUrl(app.ParsingName) is not { } url || seenUrls.Add(url));
+        CommitApps(_layout.ManualApps.Concat(newApps).ToList());
         ShowNotice(result.Errors.Count > 0 ? string.Join("；", result.Errors.Take(3))
             : _layout.ManualApps.Count > count ? $"已添加 {_layout.ManualApps.Count - count} 个项目" : "这些项目已在启动台中");
     }
@@ -434,8 +441,7 @@ public partial class MainWindow
     private void CommitApps(List<LaunchableApp> apps)
     {
         LayoutEditor.SyncManualApps(_layout, apps);
-        _appsById.Clear();
-        foreach (var app in _layout.ManualApps) _appsById.TryAdd(app.Id, app);
+        IndexManualApps();
         if (_openFolderId is not null && FindFolder(_openFolderId) is null) _openFolderId = null;
         SaveLayout();
         _managedAppsDirty = true;
@@ -451,6 +457,17 @@ public partial class MainWindow
             if (_state.Page == LauncherPage.Apps) RefreshManagedApps();
         }
         UpdatePinButtonStyle();
+    }
+
+    private void IndexManualApps()
+    {
+        _appsById.Clear();
+        _webUrls.Clear();
+        foreach (var app in _layout.ManualApps)
+        {
+            _appsById.TryAdd(app.Id, app);
+            if (AppImportService.GetWebUrl(app.ParsingName) is { } url) _webUrls.Add(url);
+        }
     }
 
     private void BeginRename(LayoutItem item)

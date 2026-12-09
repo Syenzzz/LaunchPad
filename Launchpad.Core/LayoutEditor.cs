@@ -40,7 +40,8 @@ public static class LayoutEditor
             var members = new List<LayoutItem>();
             foreach (var child in item.Children)
             {
-                if (child is null || child.Kind != LayoutItemKind.App || !catalog.TryGetValue(child.Id, out var app) || !placed.Add(app.Id))
+                if (child is null || child.Kind != LayoutItemKind.App || string.IsNullOrWhiteSpace(child.Id)
+                    || !catalog.TryGetValue(child.Id, out var app) || !placed.Add(app.Id))
                 {
                     continue;
                 }

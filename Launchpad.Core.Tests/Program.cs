@@ -207,6 +207,9 @@ static void TestLayoutBackup()
         var restored = new LayoutStore(root).Load();
 
         Equal("kept", restored.Items.Single().Id);
+        store.Save(restored);
+        File.WriteAllText(Path.Combine(root, "layout.json"), "{");
+        Equal("kept", new LayoutStore(root).Load().Items.Single().Id);
     }
     finally
     {

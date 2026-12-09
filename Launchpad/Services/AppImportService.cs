@@ -4,10 +4,13 @@ namespace Launchpad.Services;
 
 internal static class AppImportService
 {
-    public static bool IsWebUrl(string? value) =>
+    public static bool IsWebUrl(string? value) => GetWebUrl(value) is not null;
+
+    public static string? GetWebUrl(string? value) =>
         !string.IsNullOrWhiteSpace(value)
         && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
-        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            ? uri.AbsoluteUri : null;
 
     public static LaunchableApp? CreateAppFromUrl(string rawUrl, string? displayName = null)
     {
@@ -34,7 +37,7 @@ internal static class AppImportService
             ? uri.Host[4..]
             : uri.Host;
         var title = string.IsNullOrWhiteSpace(displayName) ? defaultTitle : displayName.Trim();
-        var id = AppIdGenerator.CreateId("url", normalizedUrl.ToUpperInvariant());
+        var id = AppIdGenerator.CreateId("url", normalizedUrl);
         return new LaunchableApp(id, title, normalizedUrl, "", "");
     }
 

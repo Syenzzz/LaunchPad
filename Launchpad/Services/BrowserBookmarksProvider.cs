@@ -24,7 +24,7 @@ internal static class BrowserBookmarksProvider
         };
 
         var results = new List<BrowserBookmarkEntry>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (browser, userData) in roots)
         {
@@ -119,7 +119,7 @@ internal static class BrowserBookmarksProvider
             return;
         }
 
-        var folder = isRootContainer ? currentFolder : (string.IsNullOrWhiteSpace(name) ? currentFolder : name);
+        var folder = isRootContainer || string.IsNullOrWhiteSpace(name) ? currentFolder : $"{currentFolder} › {name}";
         foreach (var child in children.EnumerateArray())
         {
             if (child.ValueKind == JsonValueKind.Object)

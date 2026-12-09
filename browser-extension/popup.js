@@ -141,12 +141,12 @@ async function importCurrent() {
   }
 }
 
-function flattenBookmarks(nodes, currentFolder = "收藏夹栏", depth = 0, out = []) {
+function flattenBookmarks(nodes, currentFolder = "", depth = 0, out = []) {
   for (const node of nodes) {
     if (node.url) {
       if (isSupportedUrl(node.url)) {
         out.push({
-          folder: currentFolder,
+          folder: currentFolder || "收藏夹栏",
           title: (node.title || node.url).trim(),
           url: node.url.trim()
         });
@@ -155,7 +155,8 @@ function flattenBookmarks(nodes, currentFolder = "收藏夹栏", depth = 0, out 
     }
 
     if (Array.isArray(node.children)) {
-      const nextFolder = depth >= 1 && node.title ? node.title.trim() : currentFolder;
+      const name = depth >= 1 ? node.title?.trim() : "";
+      const nextFolder = name ? (currentFolder ? `${currentFolder} › ${name}` : name) : currentFolder;
       flattenBookmarks(node.children, nextFolder, depth + 1, out);
     }
   }

@@ -27,29 +27,34 @@ public sealed class LayoutStore(string directory)
 
     public LayoutDocument Load() => TryLoad(out var layout) ? layout : new LayoutDocument();
 
-    private bool TryLoad(out LayoutDocument layout)
+    private bool TryLoad(out LayoutDocument layout) =>
+        TryRead(PrimaryPath, out layout) || TryRead(BackupPath, out layout);
+
+    private static bool TryRead(string path, out LayoutDocument layout)
     {
         try
         {
-            layout = Read(PrimaryPath);
+            using var stream = File.OpenRead(path);
+            layout = JsonSerializer.Deserialize<LayoutDocument>(stream, JsonOptions)
+                ?? throw new JsonException("Layout is null.");
             return true;
         }
         catch (Exception exception) when (exception is IOException or JsonException or NotSupportedException)
         {
-            try
-            {
-                layout = Read(BackupPath);
-                return true;
-            }
-            catch (Exception backupException) when (backupException is IOException or JsonException or NotSupportedException)
-            {
-                layout = new LayoutDocument();
-                return false;
-            }
+            layout = new LayoutDocument();
+            return false;
         }
     }
 
-    public void Save(LayoutDocument layout)
+    public void Save(LayoutDocument layout) => Write(layout, PrimaryPath, BackupPath);
+
+    public void PreserveVersion(LayoutDocument layout)
+    {
+        var path = Path.Combine(_directory, $"layout.v{layout.Version}.backup.json");
+        if (!File.Exists(path)) Write(layout, path, null);
+    }
+
+    private void Write(LayoutDocument layout, string destination, string? backup)
     {
         Directory.CreateDirectory(_directory);
         var tempPath = Path.Combine(_directory, $"layout.{Guid.NewGuid():N}.tmp");
@@ -62,13 +67,15 @@ public sealed class LayoutStore(string directory)
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(PrimaryPath))
+            if (File.Exists(destination))
             {
-                File.Replace(tempPath, PrimaryPath, BackupPath, ignoreMetadataErrors: true);
+                // Replacing an invalid primary must not destroy the last good backup.
+                var backupDestination = backup is not null && TryRead(destination, out _) ? backup : null;
+                File.Replace(tempPath, destination, backupDestination, ignoreMetadataErrors: true);
             }
             else
             {
-                File.Move(tempPath, PrimaryPath);
+                File.Move(tempPath, destination);
             }
         }
         finally
@@ -78,11 +85,5 @@ public sealed class LayoutStore(string directory)
                 File.Delete(tempPath);
             }
         }
-    }
-
-    private static LayoutDocument Read(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return JsonSerializer.Deserialize<LayoutDocument>(stream, JsonOptions) ?? new LayoutDocument();
     }
 }
